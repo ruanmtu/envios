@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 define('APP_ROOT', dirname(__DIR__));
 define('APP_NAME', 'Disparador WhatsApp');
-define('APP_VERSION', '1.1.0');
+define('APP_VERSION', '1.2.0');
 
 ini_set('display_errors', '0');
 error_reporting(E_ALL);
@@ -27,6 +27,8 @@ require APP_ROOT . '/includes/helpers.php';
 require APP_ROOT . '/includes/auth.php';
 require APP_ROOT . '/includes/whatsapp.php';
 require APP_ROOT . '/includes/layout.php';
+
+migrate();
 
 set_exception_handler(function (Throwable $e): void {
     error_log('[disparador] ' . $e->getMessage() . ' em ' . $e->getFile() . ':' . $e->getLine());

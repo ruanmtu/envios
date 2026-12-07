@@ -38,6 +38,7 @@ if (!is_array($payload)) {
     http_response_code(400);
     exit;
 }
+setting_set('webhook_ultimo', date('Y-m-d H:i:s'));
 
 const STATUS_RANK = ['pendente' => 0, 'processando' => 0, 'enviada' => 1, 'entregue' => 2, 'lida' => 3];
 const STATUS_MAP = ['sent' => 'enviada', 'delivered' => 'entregue', 'read' => 'lida', 'failed' => 'falhou'];

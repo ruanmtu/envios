@@ -41,3 +41,46 @@ function setting_set(string $key, ?string $value): void
     q('INSERT INTO configuracoes (chave, valor) VALUES (?, ?) ON DUPLICATE KEY UPDATE valor = VALUES(valor)', [$key, $value]);
     unset($GLOBALS['__settings']);
 }
+
+/** Versão atual da estrutura do banco. Aumente ao incluir uma nova migração abaixo. */
+const DB_VERSAO = 2;
+
+/**
+ * Aplica alterações de banco pendentes (para quem já tinha o sistema instalado).
+ * Roda uma vez por versão; erros de "coluna/tabela já existe" são ignorados.
+ */
+function migrate(): void
+{
+    $atual = (int)setting('db_versao', '1');
+    if ($atual >= DB_VERSAO) {
+        return;
+    }
+    $migracoes = [
+        2 => [
+            "ALTER TABLE campanhas ADD COLUMN excluir_tag VARCHAR(100) NULL AFTER filtro_tag",
+            "ALTER TABLE contatos ADD COLUMN notas TEXT NULL AFTER campo3",
+            "CREATE TABLE IF NOT EXISTS respostas_rapidas (
+               id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+               atalho VARCHAR(40) NOT NULL,
+               texto TEXT NOT NULL,
+               criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        ],
+    ];
+    foreach ($migracoes as $v => $sqls) {
+        if ($v <= $atual) {
+            continue;
+        }
+        foreach ($sqls as $sql) {
+            try {
+                db()->exec($sql);
+            } catch (PDOException $e) {
+                // 1060 = coluna duplicada, 1050 = tabela já existe
+                if (!in_array((int)($e->errorInfo[1] ?? 0), [1060, 1050], true)) {
+                    throw $e;
+                }
+            }
+        }
+        setting_set('db_versao', (string)$v);
+    }
+}

@@ -77,6 +77,16 @@ Sem o cron, as campanhas ficam paradas na fila. O painel avisa quando ele não r
 3. **Campanhas:** crie a campanha, escolha o template e preencha as variáveis. Depois envie um **teste para o seu número** e clique em **Iniciar envio**.
 4. **Conversas:** veja as respostas e responda em até 24h após a última mensagem do cliente.
 
+### Recursos do painel (v1.2)
+
+- **Painel:** gráfico de envios dos últimos 14 dias, funil (enviadas → entregues → lidas), respostas recentes e checklist de primeiros passos.
+- **Tema escuro:** botão da lua na barra superior (a escolha fica salva no navegador).
+- **Contatos:** abas por situação, seleção em massa (adicionar/remover tag, descadastrar, excluir), ficha com histórico de campanhas e anotações internas.
+- **Campanhas:** prévia ao vivo enquanto preenche as variáveis, contagem do público em tempo real, opção **Excluir quem tem a tag**, **Duplicar** campanha e indicador de quantos contatos **responderam**.
+- **Conversas:** tela em duas colunas, atualização automática a cada poucos segundos, envio sem recarregar a página (Enter envia), filtros "Não lidas" e "Janela aberta", e **Respostas rápidas** (digite `/atalho` ou clique no botão).
+
+Ao atualizar uma instalação antiga, o banco é ajustado automaticamente no primeiro acesso (novas colunas e a tabela de respostas rápidas).
+
 ### Variáveis disponíveis nas campanhas
 
 `{nome}` `{primeiro_nome}` `{telefone}` `{campo1}` `{campo2}` `{campo3}`. Valor padrão: `{primeiro_nome|Cliente}`.

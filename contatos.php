@@ -21,6 +21,7 @@ if (is_post()) {
         $optin = isset($_POST['optin']) ? 1 : 0;
         $origem = mb_substr(post('optin_origem'), 0, 150);
         $optout = isset($_POST['optout']) ? 1 : 0;
+        $notas = mb_substr((string)($_POST['notas'] ?? ''), 0, 5000);
 
         if ($tel === '') {
             flash('erro', 'Telefone inválido. Informe DDD + número (ex.: 85 99999-8888) ou o número com código do país.');
@@ -41,8 +42,8 @@ if (is_post()) {
             if (!$old) {
                 redirect('contatos.php');
             }
-            q('UPDATE contatos SET nome=?, telefone=?, tags=?, campo1=?, campo2=?, campo3=?, optin=?, optin_origem=?, optin_em=?, optout=?, optout_em=? WHERE id=?', [
-                $nome, $tel, $tags, $c1, $c2, $c3,
+            q('UPDATE contatos SET nome=?, telefone=?, tags=?, campo1=?, campo2=?, campo3=?, notas=?, optin=?, optin_origem=?, optin_em=?, optout=?, optout_em=? WHERE id=?', [
+                $nome, $tel, $tags, $c1, $c2, $c3, trim($notas) ?: null,
                 $optin, $origem ?: null, $optin ? ($old['optin'] ? $old['optin_em'] : $now) : null,
                 $optout, $optout ? ($old['optout'] ? $old['optout_em'] : $now) : null,
                 $id,
@@ -51,9 +52,9 @@ if (is_post()) {
                 apply_optout($id);
             }
         } else {
-            q('INSERT INTO contatos (nome, telefone, tags, campo1, campo2, campo3, optin, optin_origem, optin_em, optout, optout_em, criado_em)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,NOW())', [
-                $nome, $tel, $tags, $c1, $c2, $c3, $optin, $origem ?: null, $optin ? $now : null, $optout, $optout ? $now : null,
+            q('INSERT INTO contatos (nome, telefone, tags, campo1, campo2, campo3, notas, optin, optin_origem, optin_em, optout, optout_em, criado_em)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,NOW())', [
+                $nome, $tel, $tags, $c1, $c2, $c3, trim($notas) ?: null, $optin, $origem ?: null, $optin ? $now : null, $optout, $optout ? $now : null,
             ]);
         }
         flash('sucesso', 'Contato salvo.');
@@ -66,6 +67,46 @@ if (is_post()) {
         q('DELETE FROM contatos WHERE id = ?', [$id]);
         flash('sucesso', 'Contato excluído.');
         redirect('contatos.php');
+    }
+
+    if ($op === 'massa') {
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['ids'] ?? [])))));
+        $acaoMassa = post('acao_massa');
+        $voltar = 'contatos.php' . (post('voltar') !== '' && str_starts_with(post('voltar'), '?') ? post('voltar') : '');
+        if (!$ids) {
+            flash('erro', 'Selecione pelo menos um contato.');
+            redirect($voltar);
+        }
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        $n = count($ids);
+        if ($acaoMassa === 'add_tag' || $acaoMassa === 'remove_tag') {
+            $tagsInf = array_filter(explode(',', normalize_tags(post('tag_massa'))));
+            if (!$tagsInf) {
+                flash('erro', 'Informe a tag.');
+                redirect($voltar);
+            }
+            $upd = db()->prepare('UPDATE contatos SET tags = ? WHERE id = ?');
+            db()->beginTransaction();
+            foreach (q("SELECT id, tags FROM contatos WHERE id IN ($in)", $ids)->fetchAll() as $row) {
+                $atuais = array_filter(explode(',', $row['tags']));
+                $novas = $acaoMassa === 'add_tag' ? array_unique(array_merge($atuais, $tagsInf)) : array_diff($atuais, $tagsInf);
+                $upd->execute([implode(',', $novas), $row['id']]);
+            }
+            db()->commit();
+            flash('sucesso', ($acaoMassa === 'add_tag' ? 'Tag adicionada a ' : 'Tag removida de ') . "$n contato(s).");
+        } elseif ($acaoMassa === 'optout') {
+            foreach ($ids as $cid) {
+                apply_optout($cid);
+            }
+            log_event('info', "$n contato(s) descadastrados em massa por {$user['usuario']}");
+            flash('sucesso', "$n contato(s) descadastrado(s).");
+        } elseif ($acaoMassa === 'excluir') {
+            q("UPDATE campanha_mensagens SET status = 'cancelada', erro = 'Contato excluído', atualizado_em = NOW() WHERE contato_id IN ($in) AND status = 'pendente'", $ids);
+            q("DELETE FROM contatos WHERE id IN ($in)", $ids);
+            log_event('info', "$n contato(s) excluídos em massa por {$user['usuario']}");
+            flash('sucesso', "$n contato(s) excluído(s).");
+        }
+        redirect($voltar);
     }
 
     if ($op === 'importar') {
@@ -245,7 +286,7 @@ if ($acao === 'exportar') {
 
 // ===================== FORMULÁRIO =====================
 if ($acao === 'novo' || $acao === 'editar') {
-    $c = ['id' => 0, 'nome' => '', 'telefone' => '', 'tags' => '', 'campo1' => '', 'campo2' => '', 'campo3' => '', 'optin' => 1, 'optin_origem' => '', 'optout' => 0, 'optin_em' => null, 'optout_em' => null, 'ultima_interacao' => null];
+    $c = ['id' => 0, 'nome' => '', 'telefone' => normalize_phone(get('tel')), 'tags' => '', 'campo1' => '', 'campo2' => '', 'campo3' => '', 'notas' => '', 'optin' => 1, 'optin_origem' => '', 'optout' => 0, 'optin_em' => null, 'optout_em' => null, 'ultima_interacao' => null, 'criado_em' => null];
     if ($acao === 'editar') {
         $c = q('SELECT * FROM contatos WHERE id = ?', [(int)get('id')])->fetch();
         if (!$c) {
@@ -253,21 +294,42 @@ if ($acao === 'novo' || $acao === 'editar') {
             redirect('contatos.php');
         }
     }
+    $historico = [];
+    $resumo = ['recebidas' => 0, 'lidas' => 0, 'respostas' => 0];
+    if ($c['id']) {
+        $historico = q('SELECT m.status, m.enviado_em, m.atualizado_em, m.erro_codigo, m.erro, k.id AS campanha_id, k.nome AS campanha
+                        FROM campanha_mensagens m JOIN campanhas k ON k.id = m.campanha_id
+                        WHERE m.contato_id = ? ORDER BY m.id DESC LIMIT 20', [$c['id']])->fetchAll();
+        foreach ($historico as $h) {
+            $resumo['recebidas'] += in_array($h['status'], ['enviada', 'entregue', 'lida'], true) ? 1 : 0;
+            $resumo['lidas'] += $h['status'] === 'lida' ? 1 : 0;
+        }
+        $resumo['respostas'] = (int)q("SELECT COUNT(*) FROM conversas WHERE telefone = ? AND direcao = 'entrada'", [$c['telefone']])->fetchColumn();
+    }
     page_header($c['id'] ? 'Editar contato' : 'Novo contato', 'contatos');
     ?>
-    <div class="head"><h1><?= $c['id'] ? 'Editar contato' : 'Novo contato' ?></h1><a class="btn sec" href="contatos.php">← Voltar</a></div>
+    <div class="head">
+      <h1><?php if ($c['id']): ?><span class="avatar"><?= e(iniciais($c['nome'] ?: '#')) ?></span><?php endif; ?><?= $c['id'] ? e($c['nome'] ?: format_phone($c['telefone'])) : 'Novo contato' ?></h1>
+      <div class="actions" style="margin:0">
+        <?php if ($c['id']): ?><a class="btn sec" href="conversas.php?tel=<?= e($c['telefone']) ?>"><?= icon('conversas', 16) ?> Conversa</a><?php endif; ?>
+        <a class="btn sec" href="contatos.php">← Voltar</a>
+      </div>
+    </div>
+    <div class="cols">
+    <div>
     <div class="card">
       <form method="post">
         <?= csrf_field() ?>
         <input type="hidden" name="op" value="salvar">
         <input type="hidden" name="id" value="<?= (int)$c['id'] ?>">
         <div class="row">
-          <div><label>Nome</label><input type="text" name="nome" value="<?= e($c['nome']) ?>"></div>
-          <div><label>WhatsApp *</label><input type="text" name="telefone" value="<?= e($c['telefone']) ?>" placeholder="85 99999-8888" required>
+          <div><label>Nome</label><input type="text" name="nome" value="<?= e($c['nome']) ?>" placeholder="Maria Silva"></div>
+          <div><label>WhatsApp *</label><input type="text" name="telefone" value="<?= e($c['telefone']) ?>" placeholder="85 99999-8888" required inputmode="tel">
             <div class="help">Com DDD. Para outros países, inclua o código (ex.: 351...).</div></div>
         </div>
         <label>Tags</label>
-        <input type="text" name="tags" value="<?= e($c['tags']) ?>" placeholder="clientes, fortaleza, vip">
+        <input type="text" name="tags" value="<?= e($c['tags']) ?>" placeholder="clientes, fortaleza, vip" list="lista-tags">
+        <datalist id="lista-tags"><?php foreach (all_tags() as $t): ?><option value="<?= e($t) ?>"><?php endforeach; ?></datalist>
         <div class="help">Separe por vírgula. Use para segmentar campanhas.</div>
         <div class="row">
           <div><label>Campo 1</label><input type="text" name="campo1" value="<?= e($c['campo1']) ?>"></div>
@@ -275,6 +337,9 @@ if ($acao === 'novo' || $acao === 'editar') {
           <div><label>Campo 3</label><input type="text" name="campo3" value="<?= e($c['campo3']) ?>"></div>
         </div>
         <div class="help">Campos livres para usar nas mensagens: {campo1}, {campo2}, {campo3} (ex.: cupom, cidade, vencimento).</div>
+
+        <label>Anotações internas</label>
+        <textarea name="notas" placeholder="Observações sobre o cliente (não são enviadas)"><?= e($c['notas'] ?? '') ?></textarea>
 
         <label class="check" style="margin-top:18px"><input type="checkbox" name="optin" value="1" <?= $c['optin'] ? 'checked' : '' ?>>
           <span>Este contato <strong>autorizou</strong> receber mensagens da empresa pelo WhatsApp (opt-in)</span></label>
@@ -286,15 +351,50 @@ if ($acao === 'novo' || $acao === 'editar') {
           <span>Contato <strong>pediu para não receber</strong> mais mensagens (descadastrado)</span></label>
         <?php if ($c['optout_em']): ?><div class="help">Descadastrado em <?= e(fmt_dt($c['optout_em'])) ?></div><?php endif; ?>
 
-        <div class="actions"><button class="btn" type="submit">Salvar</button></div>
+        <div class="actions"><button class="btn" type="submit"><?= icon('check', 16) ?> Salvar</button></div>
       </form>
     </div>
     <?php if ($c['id']): ?>
       <form method="post" data-confirm="Excluir este contato definitivamente?">
         <?= csrf_field() ?><input type="hidden" name="op" value="excluir"><input type="hidden" name="id" value="<?= (int)$c['id'] ?>">
-        <button class="btn danger sm" type="submit">Excluir contato</button>
+        <button class="btn danger sm" type="submit"><?= icon('trash', 14) ?> Excluir contato</button>
       </form>
-    <?php endif;
+    <?php endif; ?>
+    </div>
+
+    <?php if ($c['id']): ?>
+    <div>
+      <div class="card">
+        <h2>Resumo</h2>
+        <dl class="kv small">
+          <dt>Situação</dt><dd><?= $c['optout'] ? '<span class="badge vermelho">Descadastrado</span>' : ($c['optin'] ? '<span class="badge verde">Apto</span>' : '<span class="badge amarelo">Sem opt-in</span>') ?></dd>
+          <dt>Tags</dt><dd><?= tag_chips($c['tags'], true) ?: '—' ?></dd>
+          <dt>Campanhas recebidas</dt><dd><?= nf($resumo['recebidas']) ?></dd>
+          <dt>Lidas</dt><dd><?= nf($resumo['lidas']) ?></dd>
+          <dt>Mensagens enviadas por ele</dt><dd><?= nf($resumo['respostas']) ?></dd>
+          <dt>Última interação</dt><dd><?= e(fmt_dt($c['ultima_interacao'])) ?></dd>
+          <dt>Cadastrado em</dt><dd><?= e(fmt_dt($c['criado_em'])) ?></dd>
+        </dl>
+      </div>
+      <div class="card">
+        <h2>Histórico de campanhas</h2>
+        <?php if (!$historico): ?>
+          <p class="muted small" style="margin:0">Este contato ainda não recebeu campanhas.</p>
+        <?php else: ?>
+        <ul class="timeline">
+          <?php foreach ($historico as $h): ?>
+            <li class="<?= $h['status'] === 'falhou' ? 'falhou' : '' ?>">
+              <a href="campanha.php?id=<?= (int)$h['campanha_id'] ?>"><strong><?= e($h['campanha']) ?></strong></a> <?= badge($h['status']) ?>
+              <small><?= e(fmt_dt($h['enviado_em'] ?: $h['atualizado_em'])) ?><?= $h['erro'] ? ' · ' . e(mb_strimwidth((string)$h['erro'], 0, 80, '…')) : '' ?></small>
+            </li>
+          <?php endforeach; ?>
+        </ul>
+        <?php endif; ?>
+      </div>
+    </div>
+    <?php endif; ?>
+    </div>
+    <?php
     page_footer();
     exit;
 }
@@ -335,55 +435,86 @@ $offset = ($page - 1) * $per;
 $rows = q("SELECT * FROM contatos $whereSql ORDER BY id DESC LIMIT $per OFFSET $offset", $params)->fetchAll();
 $tags = all_tags();
 $filtros = array_filter(['q' => $busca, 'tag' => $tag, 'situacao' => $situacao], fn($v) => $v !== '');
+$cont = q('SELECT COUNT(*) total, SUM(optin = 1 AND optout = 0) aptos, SUM(optin = 0 AND optout = 0) sem_optin, SUM(optout = 1) optout FROM contatos')->fetch();
+$abas = ['' => ['Todos', $cont['total']], 'aptos' => ['Aptos', $cont['aptos']], 'sem_optin' => ['Sem opt-in', $cont['sem_optin']], 'optout' => ['Descadastrados', $cont['optout']]];
+$qsAtual = $filtros ? '?' . http_build_query(array_merge($filtros, $page > 1 ? ['p' => $page] : [])) : '';
 
 page_header('Contatos', 'contatos');
 ?>
 <div class="head">
   <h1>Contatos</h1>
   <div class="actions" style="margin:0">
-    <a class="btn" href="contatos.php?acao=novo">+ Novo</a>
-    <a class="btn sec" href="contatos.php?acao=importar">Importar CSV</a>
-    <a class="btn sec" href="contatos.php?<?= e(http_build_query(array_merge($filtros, ['acao' => 'exportar']))) ?>">Exportar</a>
+    <a class="btn" href="contatos.php?acao=novo"><?= icon('plus', 16) ?> Novo</a>
+    <a class="btn sec" href="contatos.php?acao=importar"><?= icon('upload', 16) ?> Importar CSV</a>
+    <a class="btn sec" href="contatos.php?<?= e(http_build_query(array_merge($filtros, ['acao' => 'exportar']))) ?>"><?= icon('download', 16) ?> Exportar</a>
   </div>
 </div>
+
+<nav class="tabs">
+  <?php foreach ($abas as $k => [$label, $n]): ?>
+    <a class="<?= $situacao === $k ? 'on' : '' ?>" href="contatos.php?<?= e(http_build_query(array_filter(['q' => $busca, 'tag' => $tag, 'situacao' => $k]))) ?>"><?= e($label) ?><span class="n"><?= nf($n) ?></span></a>
+  <?php endforeach; ?>
+</nav>
+
 <form class="toolbar card" method="get" style="padding:14px">
-  <div class="grow"><label style="margin-top:0">Buscar</label><input type="search" name="q" value="<?= e($busca) ?>" placeholder="Nome ou telefone"></div>
+  <?php if ($situacao !== ''): ?><input type="hidden" name="situacao" value="<?= e($situacao) ?>"><?php endif; ?>
+  <div class="grow"><label style="margin-top:0">Buscar <span class="kbd">/</span></label>
+    <div class="search-box"><?= icon('search', 16) ?><input type="search" name="q" value="<?= e($busca) ?>" placeholder="Nome ou telefone"></div></div>
   <div><label style="margin-top:0">Tag</label>
-    <select name="tag"><option value="">Todas</option>
+    <select name="tag" onchange="this.form.submit()"><option value="">Todas</option>
       <?php foreach ($tags as $t): ?><option value="<?= e($t) ?>" <?= $tag === $t ? 'selected' : '' ?>><?= e($t) ?></option><?php endforeach; ?>
     </select></div>
-  <div><label style="margin-top:0">Situação</label>
-    <select name="situacao">
-      <option value="">Todas</option>
-      <option value="aptos" <?= $situacao === 'aptos' ? 'selected' : '' ?>>Aptos (com opt-in)</option>
-      <option value="sem_optin" <?= $situacao === 'sem_optin' ? 'selected' : '' ?>>Sem opt-in</option>
-      <option value="optout" <?= $situacao === 'optout' ? 'selected' : '' ?>>Descadastrados</option>
-    </select></div>
-  <div><button class="btn sec" type="submit">Filtrar</button></div>
+  <div><button class="btn sec" type="submit" data-no-loading><?= icon('search', 16) ?> Filtrar</button></div>
+  <?php if ($busca !== '' || $tag !== ''): ?><div><a class="btn ghost" href="contatos.php<?= $situacao ? '?situacao=' . e($situacao) : '' ?>">Limpar</a></div><?php endif; ?>
 </form>
 
+<form method="post" id="form-massa">
+<?= csrf_field() ?>
+<input type="hidden" name="op" value="massa">
+<input type="hidden" name="voltar" value="<?= e($qsAtual) ?>">
 <div class="card">
   <?php if (!$rows): ?>
-    <p class="muted">Nenhum contato encontrado.</p>
+    <div class="empty"><?= icon('contatos', 36) ?><br>Nenhum contato encontrado.
+      <?php if (!$filtros): ?><br><a href="contatos.php?acao=importar">Importe uma lista</a> ou <a href="contatos.php?acao=novo">cadastre manualmente</a>.<?php endif; ?></div>
   <?php else: ?>
   <div class="table-wrap"><table>
-    <tr><th>Nome</th><th>WhatsApp</th><th>Tags</th><th>Situação</th><th>Cadastro</th><th></th></tr>
+    <tr><th class="chk"><input type="checkbox" data-check-all="ids" aria-label="Selecionar todos"></th><th>Contato</th><th>Tags</th><th>Situação</th><th>Última interação</th><th></th></tr>
     <?php foreach ($rows as $c): ?>
-      <tr>
-        <td><?= e($c['nome'] ?: '—') ?></td>
-        <td class="nowrap"><?= e(format_phone($c['telefone'])) ?></td>
-        <td class="small"><?= e(str_replace(',', ', ', $c['tags'])) ?></td>
+      <tr data-href="contatos.php?acao=editar&id=<?= (int)$c['id'] ?>">
+        <td class="chk"><input type="checkbox" name="ids[]" value="<?= (int)$c['id'] ?>" aria-label="Selecionar"></td>
+        <td><div class="cell-user"><span class="avatar"><?= e(iniciais($c['nome'] ?: '#')) ?></span>
+          <span class="t"><strong><?= e($c['nome'] ?: '—') ?></strong><span class="small muted nowrap"><?= e(format_phone($c['telefone'])) ?></span></span></div></td>
+        <td><?= tag_chips($c['tags']) ?></td>
         <td><?php
             if ($c['optout']) echo '<span class="badge vermelho">Descadastrado</span>';
             elseif ($c['optin']) echo '<span class="badge verde">Apto</span>';
             else echo '<span class="badge amarelo">Sem opt-in</span>';
         ?></td>
-        <td class="nowrap small"><?= e(fmt_dt($c['criado_em'])) ?></td>
-        <td><a class="btn sec sm" href="contatos.php?acao=editar&id=<?= (int)$c['id'] ?>">Editar</a></td>
+        <td class="nowrap small muted"><?= e($c['ultima_interacao'] ? tempo_relativo($c['ultima_interacao']) : '—') ?></td>
+        <td class="nowrap"><a class="btn ghost sm" href="conversas.php?tel=<?= e($c['telefone']) ?>" title="Conversa"><?= icon('conversas', 15) ?></a>
+          <a class="btn sec sm" href="contatos.php?acao=editar&id=<?= (int)$c['id'] ?>"><?= icon('edit', 14) ?> Editar</a></td>
       </tr>
     <?php endforeach; ?>
   </table></div>
   <?= paginate($total, $page, $per, $filtros) ?>
   <?php endif; ?>
 </div>
+
+<div class="bulk-bar" data-bulk-bar="ids">
+  <span><strong data-count>0</strong> selecionado(s)</span>
+  <span class="sep"></span>
+  <input type="text" name="tag_massa" placeholder="tag" list="lista-tags-massa" aria-label="Tag">
+  <datalist id="lista-tags-massa"><?php foreach ($tags as $t): ?><option value="<?= e($t) ?>"><?php endforeach; ?></datalist>
+  <button class="btn sec sm" type="submit" name="acao_massa" value="add_tag"><?= icon('tag', 14) ?> Adicionar tag</button>
+  <button class="btn sec sm" type="submit" name="acao_massa" value="remove_tag">Remover tag</button>
+  <span class="sep"></span>
+  <button class="btn sec sm" type="submit" name="acao_massa" value="optout" data-ask="Descadastrar os contatos selecionados? Eles não receberão mais campanhas."><?= icon('user-x', 14) ?> Descadastrar</button>
+  <button class="btn danger sm" type="submit" name="acao_massa" value="excluir" data-ask="Excluir definitivamente os contatos selecionados?"><?= icon('trash', 14) ?> Excluir</button>
+</div>
+</form>
+<script>
+document.querySelectorAll('#form-massa [data-ask]').forEach(function (b) {
+  b.addEventListener('click', function (ev) { if (!confirm(b.getAttribute('data-ask'))) ev.preventDefault(); });
+});
+</script>
 <?php page_footer();

@@ -278,3 +278,29 @@ function csv_download(string $filename, array $header, iterable $rows): never
     fclose($out);
     exit;
 }
+
+// ---------- Público das campanhas ----------
+/** Trecho SQL (FROM/WHERE) dos contatos aptos para uma campanha. */
+function eligible_sql(?string $tag, ?string $excluir = null): array
+{
+    $sql = 'FROM contatos WHERE optin = 1 AND optout = 0';
+    $p = [];
+    if ($tag) {
+        $sql .= ' AND FIND_IN_SET(?, tags)';
+        $p[] = $tag;
+    }
+    if ($excluir) {
+        $sql .= ' AND NOT FIND_IN_SET(?, tags)';
+        $p[] = $excluir;
+    }
+    return [$sql, $p];
+}
+
+function json_out(array $data, int $status = 200): never
+{
+    http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}

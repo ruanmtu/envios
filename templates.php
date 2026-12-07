@@ -46,40 +46,74 @@ if (is_post()) {
     }
 }
 
-$rows = q("SELECT * FROM templates ORDER BY status = 'APPROVED' DESC, nome")->fetchAll();
+$fStatus = get('status');
+$busca = get('q');
+$all = q("SELECT * FROM templates ORDER BY status = 'APPROVED' DESC, nome")->fetchAll();
+$cont = ['' => count($all)];
+foreach ($all as $t) {
+    $cont[$t['status']] = ($cont[$t['status']] ?? 0) + 1;
+}
+$rows = array_values(array_filter($all, fn($t) => ($fStatus === '' || $t['status'] === $fStatus)
+    && ($busca === '' || stripos($t['nome'], $busca) !== false)));
+$usos = [];
+foreach (q('SELECT template_nome, template_idioma, COUNT(*) n FROM campanhas GROUP BY template_nome, template_idioma')->fetchAll() as $u) {
+    $usos[$u['template_nome'] . '|' . $u['template_idioma']] = (int)$u['n'];
+}
 $cat = ['MARKETING' => 'Marketing', 'UTILITY' => 'Utilidade', 'AUTHENTICATION' => 'Autenticação'];
+$ultimaSync = $all ? max(array_column($all, 'atualizado_em')) : null;
 
 page_header('Templates', 'templates');
 ?>
 <div class="head">
   <h1>Templates de mensagem</h1>
-  <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="op" value="sincronizar">
-    <button class="btn" type="submit">⟳ Sincronizar com a Meta</button></form>
+  <div class="actions" style="margin:0">
+    <a class="btn sec" href="https://business.facebook.com/wa/manage/message-templates/" target="_blank" rel="noopener"><?= icon('plus', 16) ?> Criar na Meta</a>
+    <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="op" value="sincronizar">
+      <button class="btn" type="submit"><?= icon('refresh', 16) ?> Sincronizar com a Meta</button></form>
+  </div>
 </div>
-<div class="alert info">Para iniciar conversas em massa, o WhatsApp exige <strong>templates aprovados</strong> pela Meta.
-  Crie-os no <a href="https://business.facebook.com/wa/manage/message-templates/" target="_blank" rel="noopener">WhatsApp Manager</a>
-  e depois clique em <strong>Sincronizar</strong>. A aprovação costuma levar de minutos a algumas horas.</div>
+<div class="alert info"><span class="alert-ico"><?= icon('eye') ?></span><div>Para iniciar conversas em massa, o WhatsApp exige <strong>templates aprovados</strong> pela Meta.
+  Crie-os no WhatsApp Manager e depois clique em <strong>Sincronizar</strong>. A aprovação costuma levar de minutos a algumas horas.
+  <?php if ($ultimaSync): ?><br><span class="small">Última sincronização: <?= e(fmt_dt($ultimaSync)) ?></span><?php endif; ?></div></div>
 
-<div class="card">
-  <?php if (!$rows): ?>
-    <p class="muted">Nenhum template sincronizado ainda.</p>
-  <?php else: ?>
-  <div class="table-wrap"><table>
-    <tr><th>Nome</th><th>Idioma</th><th>Categoria</th><th>Status</th><th>Texto</th><th></th></tr>
-    <?php foreach ($rows as $t):
-        $f = template_fields(json_decode((string)$t['componentes'], true) ?: []); ?>
-      <tr>
-        <td><strong><?= e($t['nome']) ?></strong></td>
-        <td><?= e($t['idioma']) ?></td>
-        <td><?= e($cat[$t['categoria']] ?? $t['categoria']) ?></td>
-        <td><?= badge((string)$t['status']) ?></td>
-        <td class="small" style="max-width:420px"><?= nl2br(e(mb_strimwidth($f['body_text'], 0, 220, '…'))) ?></td>
-        <td><?php if ($t['status'] === 'APPROVED'): ?>
-          <a class="btn sm" href="campanhas.php?acao=nova&template_id=<?= (int)$t['id'] ?>">Usar</a>
-        <?php endif; ?></td>
-      </tr>
+<?php if ($all): ?>
+<div class="toolbar" style="align-items:center">
+  <nav class="tabs" style="margin:0">
+    <?php foreach (['' => 'Todos', 'APPROVED' => 'Aprovados', 'PENDING' => 'Em análise', 'REJECTED' => 'Rejeitados', 'PAUSED' => 'Pausados', 'DISABLED' => 'Desativados'] as $k => $l):
+        if ($k !== '' && empty($cont[$k])) continue; ?>
+      <a class="<?= $fStatus === $k ? 'on' : '' ?>" href="templates.php?<?= e(http_build_query(array_filter(['status' => $k, 'q' => $busca]))) ?>"><?= e($l) ?><span class="n"><?= nf($cont[$k] ?? 0) ?></span></a>
     <?php endforeach; ?>
-  </table></div>
-  <?php endif; ?>
+  </nav>
+  <form method="get" class="grow search-box" style="max-width:320px;margin-left:auto">
+    <?php if ($fStatus): ?><input type="hidden" name="status" value="<?= e($fStatus) ?>"><?php endif; ?>
+    <?= icon('search', 16) ?><input type="search" name="q" value="<?= e($busca) ?>" placeholder="Buscar template">
+  </form>
 </div>
+<?php endif; ?>
+
+<?php if (!$rows): ?>
+  <div class="card"><div class="empty"><?= icon('templates', 36) ?><br><?= $all ? 'Nenhum template com esse filtro.' : 'Nenhum template sincronizado ainda. Clique em "Sincronizar com a Meta".' ?></div></div>
+<?php else: ?>
+<div class="tpl-grid">
+  <?php foreach ($rows as $t):
+      $f = template_fields(json_decode((string)$t['componentes'], true) ?: []);
+      $nVars = count($f['body']) + count($f['header']['params'] ?? []) + count($f['buttons']);
+      $u = $usos[$t['nome'] . '|' . $t['idioma']] ?? 0; ?>
+    <div class="tpl-card">
+      <div class="th">
+        <div><strong><?= e($t['nome']) ?></strong>
+          <small><?= e($cat[$t['categoria']] ?? $t['categoria']) ?> · <?= e($t['idioma']) ?><?= $nVars ? ' · ' . $nVars . ' variável(is)' : '' ?></small></div>
+        <?= badge((string)$t['status']) ?>
+      </div>
+      <div class="wa-bg"><div class="preview"><?= e(preview_message($f, ['header' => $f['header'] && $f['header']['type'] !== 'text' ? ['type' => $f['header']['type']] : null, 'body' => []], [])) ?></div></div>
+      <div class="tf">
+        <span class="small muted"><?= $u ? 'Usado em ' . $u . ' campanha(s)' : 'Ainda não usado' ?></span>
+        <?php if ($t['status'] === 'APPROVED'): ?>
+          <a class="btn sm" href="campanhas.php?acao=nova&template_id=<?= (int)$t['id'] ?>"><?= icon('send', 14) ?> Usar</a>
+        <?php endif; ?>
+      </div>
+    </div>
+  <?php endforeach; ?>
+</div>
+<?php endif; ?>
 <?php page_footer();

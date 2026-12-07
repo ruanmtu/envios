@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS contatos (
   campo1 VARCHAR(255) NULL,
   campo2 VARCHAR(255) NULL,
   campo3 VARCHAR(255) NULL,
+  notas TEXT NULL,
   optin TINYINT(1) NOT NULL DEFAULT 0,
   optin_origem VARCHAR(150) NULL,
   optin_em DATETIME NULL,
@@ -65,6 +66,7 @@ CREATE TABLE IF NOT EXISTS campanhas (
   template_idioma VARCHAR(15) NOT NULL,
   config LONGTEXT NOT NULL,
   filtro_tag VARCHAR(100) NULL,
+  excluir_tag VARCHAR(100) NULL,
   status VARCHAR(20) NOT NULL DEFAULT 'rascunho',
   agendar_para DATETIME NULL,
   total INT UNSIGNED NOT NULL DEFAULT 0,
@@ -119,4 +121,11 @@ CREATE TABLE IF NOT EXISTS logs (
   contexto TEXT NULL,
   criado_em DATETIME NOT NULL,
   INDEX idx_criado (criado_em)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS respostas_rapidas (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  atalho VARCHAR(40) NOT NULL,
+  texto TEXT NOT NULL,
+  criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -22,6 +22,27 @@ function icon(string $name, int $size = 18): string
         'alert' => '<circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
         'inbox' => '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
         'zap' => '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
+        'moon' => '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+        'sun' => '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+        'search' => '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+        'tag' => '<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/>',
+        'copy' => '<rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+        'trash' => '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
+        'plus' => '<path d="M5 12h14"/><path d="M12 5v14"/>',
+        'download' => '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+        'upload' => '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
+        'refresh' => '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+        'play' => '<path d="m6 3 14 9-14 9V3z"/>',
+        'pause' => '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
+        'x' => '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+        'reply' => '<path d="m9 17-5-5 5-5"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/>',
+        'send' => '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+        'chart' => '<path d="M3 3v18h18"/><path d="M7 16v-5"/><path d="M12 16V8"/><path d="M17 16v-3"/>',
+        'edit' => '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+        'user-x' => '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m17 8 5 5"/><path d="m22 8-5 5"/>',
+        'bolt' => '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
+        'list' => '<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>',
+        'rocket' => '<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>',
     ][$name] ?? '';
     return '<svg class="ico-svg" width="' . $size . '" height="' . $size . '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $p . '</svg>';
 }
@@ -72,10 +93,12 @@ function page_header(string $title, string $active = '', string $extraHead = '')
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/style.css?v=<?= e(APP_VERSION) ?>">
+<script><?= theme_boot_js() ?></script>
 <?= $extraHead ?>
 </head>
 <body>
 <div class="layout">
+  <div class="backdrop" onclick="document.getElementById('sidebar').classList.remove('open')"></div>
   <aside class="sidebar" id="sidebar">
     <div class="brand-row">
       <a class="brand" href="index.php"><?= brand_logo() ?><span><strong>Disparador</strong><small>WhatsApp Cloud API</small></span></a>
@@ -112,6 +135,7 @@ function page_header(string $title, string $active = '', string $extraHead = '')
       <div class="status-chips">
         <a href="<?= $u && $u['perfil'] === 'admin' ? 'configuracoes.php' : '#' ?>" class="chip <?= $apiOk ? 'ok' : 'off' ?>"><span class="dot"></span>API <?= $apiOk ? 'conectada' : 'pendente' ?></a>
         <a href="<?= $u && $u['perfil'] === 'admin' ? 'configuracoes.php#cron' : '#' ?>" class="chip <?= $cronOk ? 'ok' : 'off' ?>"><span class="dot"></span>Envio automático <?= $cronOk ? 'ativo' : 'parado' ?></a>
+        <button type="button" class="icon-btn" id="themeBtn" title="Alternar tema claro/escuro" aria-label="Alternar tema"><span class="i-dark"><?= icon('moon', 17) ?></span><span class="i-light"><?= icon('sun', 17) ?></span></button>
         <?php if ($u): ?><a href="conta.php" class="avatar sm" title="<?= e($u['nome']) ?>"><?= e($iniciais) ?></a><?php endif; ?>
       </div>
     </header>
@@ -127,18 +151,71 @@ function page_footer(): void
     </main>
   </div>
 </div>
-<script>
-document.querySelectorAll('form[data-confirm]').forEach(function (f) {
-  f.addEventListener('submit', function (ev) { if (!confirm(f.getAttribute('data-confirm'))) ev.preventDefault(); });
-});
-document.querySelectorAll('.alert').forEach(function (a) {
-  var b = document.createElement('button'); b.type = 'button'; b.className = 'alert-x'; b.innerHTML = '&times;';
-  b.onclick = function () { a.style.opacity = 0; setTimeout(function () { a.remove(); }, 200); }; a.appendChild(b);
-});
-</script>
+<script src="assets/app.js?v=<?= e(APP_VERSION) ?>"></script>
 </body>
 </html>
 <?php
+}
+
+/** Aplica o tema salvo antes de desenhar a página (evita "piscar"). */
+function theme_boot_js(): string
+{
+    return "(function(){try{var t=localStorage.getItem('tema');if(!t){t=matchMedia('(prefers-color-scheme: dark)').matches?'escuro':'claro'}document.documentElement.setAttribute('data-tema',t)}catch(e){}})();";
+}
+
+/** Número no formato brasileiro (1.234). */
+function nf(int|float|string|null $n): string
+{
+    return number_format((float)$n, 0, ',', '.');
+}
+
+/** Tempo relativo curto: "agora", "há 5 min", "há 2 h", "ontem", "12/03". */
+function tempo_relativo(?string $dt): string
+{
+    if (!$dt) {
+        return '—';
+    }
+    $t = strtotime($dt);
+    if (!$t) {
+        return '—';
+    }
+    $d = time() - $t;
+    if ($d < 60) {
+        return 'agora';
+    }
+    if ($d < 3600) {
+        return 'há ' . (int)floor($d / 60) . ' min';
+    }
+    if (date('Y-m-d', $t) === date('Y-m-d')) {
+        return date('H:i', $t);
+    }
+    if (date('Y-m-d', $t) === date('Y-m-d', strtotime('-1 day'))) {
+        return 'ontem';
+    }
+    return date($d < 300 * 86400 ? 'd/m' : 'd/m/Y', $t);
+}
+
+/** Chips de tags. */
+function tag_chips(string $tags, bool $links = false): string
+{
+    $out = '';
+    foreach (array_filter(explode(',', $tags)) as $t) {
+        $out .= $links
+            ? '<a class="tag" href="contatos.php?tag=' . e(urlencode($t)) . '">' . e($t) . '</a>'
+            : '<span class="tag">' . e($t) . '</span>';
+    }
+    return $out !== '' ? '<span class="tags">' . $out . '</span>' : '';
+}
+
+/** Iniciais para avatar. */
+function iniciais(string $nome): string
+{
+    $parts = preg_split('/\s+/', trim($nome)) ?: [];
+    $parts = array_values(array_filter($parts, fn($p) => preg_match('/^\p{L}/u', $p) === 1));
+    if (!$parts) {
+        return '#';
+    }
+    return mb_strtoupper(mb_substr($parts[0], 0, 1) . (count($parts) > 1 ? mb_substr(end($parts), 0, 1) : ''));
 }
 
 function render_flashes(): void
