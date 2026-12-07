@@ -107,93 +107,123 @@ $cronUrl = $base . '/cron/enviar.php?chave=' . setting('cron_chave', '');
 $token = (string)setting('wa_token', '');
 $cronUltima = setting('cron_ultima');
 
-page_header('Configurações', 'configuracoes');
-?>
-<h1>Configurações</h1>
+$apiOk = $token !== '' && setting('wa_phone_id', '') !== '';
+$webhookUlt = setting('webhook_ultimo');
+$cronOk = $cronUltima && (time() - strtotime($cronUltima)) <= 300;
+$copiar = fn(string $v): string => '<div class="copy-row"><code>' . e($v) . '</code><button type="button" class="btn sec sm" data-copy="' . e($v) . '">' . icon('copy', 14) . ' Copiar</button></div>';
+$estado = fn(bool $ok, string $sim = 'Concluído', string $nao = 'Pendente'): string => '<span class="state ' . ($ok ? 'ok' : 'pend') . '">' . ($ok ? icon('check', 12) . ' ' . $sim : $nao) . '</span>';
 
-<div class="card">
-  <div class="section-title"><span class="num">1</span><h2>Conexão com a API do WhatsApp (Meta)</h2></div>
-  <p class="small muted">Os dados ficam em <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com</a> → seu app → WhatsApp → <strong>Configuração da API</strong>.
-    Use um <strong>token permanente</strong> de Usuário do Sistema (Configurações do Negócio → Usuários do sistema), com as permissões
-    <code>whatsapp_business_messaging</code> e <code>whatsapp_business_management</code>. O token temporário expira em 24h.</p>
+page_header('Configurações', 'configuracoes');
+page_intro('configuracoes', 'Configurações', 'Conecte o painel ao WhatsApp da Meta e ajuste as regras de envio. Faça as etapas na ordem; a bolinha ao lado de cada uma fica verde quando estiver pronta.', '', [
+    ['Conexão', 'Cole o token e os IDs que a Meta fornece e clique em "Testar conexão".'],
+    ['Webhook', 'Copie a URL e o token para a Meta. Assim você recebe entregas, leituras e respostas.'],
+    ['Envio automático', 'Crie o Cron Job na Hostinger para a fila andar a cada minuto.'],
+    ['Teste', 'Mande o hello_world para o seu número e confirme que chegou.'],
+]);
+?>
+<div class="cfg-layout">
+  <nav class="cfg-nav">
+    <a href="#conexao"><?= icon('link', 16) ?> Conexão <span class="st <?= $apiOk ? 'ok' : '' ?>"></span></a>
+    <a href="#webhook"><?= icon('zap', 16) ?> Webhook <span class="st <?= $webhookUlt ? 'ok' : '' ?>"></span></a>
+    <a href="#cron"><?= icon('clock', 16) ?> Envio automático <span class="st <?= $cronOk ? 'ok' : '' ?>"></span></a>
+    <a href="#regras"><?= icon('configuracoes', 16) ?> Regras de envio <span class="st ok"></span></a>
+    <a href="#teste"><?= icon('send', 16) ?> Teste rápido <span class="st na"></span></a>
+  </nav>
+  <div>
+
+<div class="card step-card" id="conexao">
+  <div class="section-title"><span class="num">1</span><h2>Conexão com a Meta</h2><?= $estado($apiOk, 'Conectado') ?></div>
+  <p class="small muted" style="margin-top:0">Onde achar: <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com</a> → seu app → WhatsApp → <strong>Configuração da API</strong>.</p>
   <form method="post">
     <?= csrf_field() ?><input type="hidden" name="op" value="api">
     <div class="row">
-      <div><label>Phone Number ID (Identificação do número)</label><input type="text" name="wa_phone_id" value="<?= e(setting('wa_phone_id', '')) ?>" placeholder="123456789012345"></div>
-      <div><label>WABA ID (Identificação da conta do WhatsApp Business)</label><input type="text" name="wa_waba_id" value="<?= e(setting('wa_waba_id', '')) ?>" placeholder="123456789012345"></div>
+      <div><label>Identificação do número (Phone Number ID)</label><input type="text" name="wa_phone_id" value="<?= e(setting('wa_phone_id', '')) ?>" placeholder="123456789012345" inputmode="numeric"></div>
+      <div><label>Identificação da conta (WABA ID)</label><input type="text" name="wa_waba_id" value="<?= e(setting('wa_waba_id', '')) ?>" placeholder="123456789012345" inputmode="numeric"></div>
     </div>
-    <label>Access Token</label>
+    <label>Token de acesso permanente</label>
     <input type="password" name="wa_token" placeholder="<?= $token ? 'Salvo: …' . e(substr($token, -6)) . ' (deixe em branco para manter)' : 'Cole aqui o token' ?>" autocomplete="off">
-    <div class="row">
-      <div><label>Chave Secreta do App (App Secret), opcional</label>
-        <input type="password" name="wa_app_secret" placeholder="<?= setting('wa_app_secret') ? 'Salva (deixe em branco para manter)' : 'Recomendado: valida a assinatura do webhook' ?>" autocomplete="off">
-        <div class="help">Fica em Configurações do app → Básico. Com ela, o sistema só aceita notificações realmente vindas da Meta.</div>
-        <?php if (setting('wa_app_secret')): ?><label class="check"><input type="checkbox" name="limpar_secret" value="1"> Remover a chave secreta</label><?php endif; ?>
+    <div class="help">Use o token de um <strong>Usuário do Sistema</strong> (Configurações do Negócio → Usuários do sistema → Gerar token, expiração "Nunca"), com as permissões <code>whatsapp_business_messaging</code> e <code>whatsapp_business_management</code>. O token temporário expira em 24h.</div>
+    <details class="more"><summary><?= icon('chevron', 16) ?> Opções avançadas</summary>
+      <div class="row">
+        <div><label>Chave Secreta do App (App Secret)</label>
+          <input type="password" name="wa_app_secret" placeholder="<?= setting('wa_app_secret') ? 'Salva (deixe em branco para manter)' : 'Recomendado' ?>" autocomplete="off">
+          <div class="help">Configurações do app → Básico. Garante que só a Meta consiga enviar notificações para o painel.</div>
+          <?php if (setting('wa_app_secret')): ?><label class="check"><input type="checkbox" name="limpar_secret" value="1"> Remover a chave secreta</label><?php endif; ?></div>
+        <div><label>Versão da Graph API</label><input type="text" name="graph_version" value="<?= e(setting('graph_version', 'v23.0')) ?>">
+          <div class="help">Só mude se a Meta descontinuar a versão atual.</div></div>
       </div>
-      <div><label>Versão da Graph API</label><input type="text" name="graph_version" value="<?= e(setting('graph_version', 'v23.0')) ?>">
-        <div class="help">Mantenha a padrão, a menos que a Meta descontinue essa versão.</div></div>
-    </div>
-    <div class="actions"><button class="btn" type="submit">Salvar</button></div>
+    </details>
+    <div class="actions"><button class="btn" type="submit"><?= icon('check', 16) ?> Salvar</button></div>
   </form>
-  <form method="post" style="margin-top:10px">
+  <form method="post" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border)">
     <?= csrf_field() ?><input type="hidden" name="op" value="testar">
-    <label class="check"><input type="checkbox" name="ajustar_limite" value="1" checked> Ajustar o limite diário do sistema ao limite atual da Meta</label>
-    <button class="btn sec" type="submit">Testar conexão</button>
+    <div class="toolbar" style="margin:0;align-items:center">
+      <button class="btn sec" type="submit"><?= icon('refresh', 16) ?> Testar conexão</button>
+      <label class="a2-check"><input type="checkbox" name="ajustar_limite" value="1" checked> <span>Ajustar o limite diário ao limite atual da Meta</span></label>
+    </div>
   </form>
 </div>
 
-<div class="card" id="webhook">
-  <div class="section-title"><span class="num">2</span><h2>Webhook (status de entrega e respostas)</h2></div>
-  <p class="small muted">No app da Meta: WhatsApp → <strong>Configuração</strong> → Webhook → Editar. Cole os dados abaixo, clique em "Verificar e salvar" e depois <strong>assine o campo <code>messages</code></strong>.</p>
-  <dl class="kv">
-    <dt>URL de retorno</dt><dd><code><?= e($webhookUrl) ?></code></dd>
-    <dt>Token de verificação</dt><dd><code><?= e(setting('webhook_verify_token', '')) ?></code></dd>
-  </dl>
-  <?php if (!is_https()): ?><div class="alert aviso" style="margin-top:12px">Você está acessando sem HTTPS. A Meta exige https. Ative o SSL do domínio na Hostinger.</div><?php endif; ?>
-  <form method="post" data-confirm="Gerar um novo token? Você precisará atualizá-lo na Meta." style="margin-top:12px">
-    <?= csrf_field() ?><input type="hidden" name="op" value="novo_verify"><button class="btn sec sm" type="submit">Gerar novo token</button></form>
+<div class="card step-card" id="webhook">
+  <div class="section-title"><span class="num">2</span><h2>Webhook: entregas e respostas</h2><?= $estado((bool)$webhookUlt, 'Recebendo') ?></div>
+  <p class="small muted" style="margin-top:0">No app da Meta: WhatsApp → <strong>Configuração</strong> → Webhook → Editar. Cole os dois valores, clique em "Verificar e salvar" e depois <strong>assine o campo <code>messages</code></strong>.</p>
+  <label>URL de retorno</label><?= $copiar($webhookUrl) ?>
+  <label>Token de verificação</label><?= $copiar((string)setting('webhook_verify_token', '')) ?>
+  <p class="help"><?= $webhookUlt ? 'Última notificação recebida da Meta: ' . e(tempo_relativo($webhookUlt)) . '.' : 'Ainda não recebemos nenhuma notificação da Meta.' ?></p>
+  <?php if (!is_https()): ?><div class="alert aviso" style="margin-top:12px"><span class="alert-ico"><?= icon('alert') ?></span><div>Você está acessando sem HTTPS. A Meta exige https: ative o SSL do domínio na Hostinger.</div></div><?php endif; ?>
+  <details class="more"><summary><?= icon('chevron', 16) ?> Gerar outro token</summary>
+    <form method="post" data-confirm="Gerar um novo token? Você precisará atualizá-lo na Meta." style="margin-top:10px">
+      <?= csrf_field() ?><input type="hidden" name="op" value="novo_verify"><button class="btn sec sm" type="submit">Gerar novo token</button></form>
+  </details>
 </div>
 
-<div class="card" id="cron">
-  <div class="section-title"><span class="num">3</span><h2>Cron Job (envio automático)</h2></div>
-  <p class="small">Na Hostinger: <strong>hPanel → Avançado → Cron Jobs</strong> → tipo <strong>PHP</strong> → no campo do comando, informe o caminho abaixo → frequência <strong>a cada minuto</strong> (* * * * *).</p>
-  <dl class="kv">
-    <dt>Caminho do script</dt><dd><code><?= e($cronPath) ?></code></dd>
-    <dt>Alternativa (URL)</dt><dd><code><?= e($cronUrl) ?></code></dd>
-    <dt>Última execução</dt><dd><?= $cronUltima ? e(fmt_dt($cronUltima)) . ((time() - strtotime($cronUltima)) > 300 ? ' <span class="badge vermelho">atrasado</span>' : ' <span class="badge verde">ok</span>') : '<span class="badge vermelho">nunca rodou</span>' ?></dd>
-  </dl>
-  <p class="help">Se o hPanel pedir só o caminho relativo, use algo como <code>domains/SEUDOMINIO/public_html/cron/enviar.php</code>. A URL alternativa serve para serviços externos de cron. Mantenha a chave em segredo.</p>
-  <form method="post" data-confirm="Gerar nova chave do Cron?" style="margin-top:8px">
-    <?= csrf_field() ?><input type="hidden" name="op" value="nova_chave_cron"><button class="btn sec sm" type="submit">Gerar nova chave</button></form>
+<div class="card step-card" id="cron">
+  <div class="section-title"><span class="num">3</span><h2>Envio automático (Cron Job)</h2><?= $estado((bool)$cronOk, 'Rodando', 'Parado') ?></div>
+  <ol class="small" style="margin:0 0 12px;padding-left:18px;line-height:1.8">
+    <li>Na Hostinger, abra <strong>hPanel → Avançado → Cron Jobs</strong>.</li>
+    <li>Escolha o tipo <strong>PHP</strong> e cole o caminho abaixo no campo do comando.</li>
+    <li>Frequência: <strong>a cada minuto</strong> (<code>* * * * *</code>) e salve.</li>
+  </ol>
+  <label>Caminho do script</label><?= $copiar($cronPath) ?>
+  <p class="help">Última execução: <?= $cronUltima ? e(fmt_dt($cronUltima)) . ' (' . e(tempo_relativo($cronUltima)) . ')' : '<strong>nunca rodou</strong>' ?>. Se o hPanel pedir caminho relativo, use algo como <code>domains/SEUDOMINIO/public_html/cron/enviar.php</code>.</p>
+  <details class="more"><summary><?= icon('chevron', 16) ?> Alternativa por URL (serviços externos de cron)</summary>
+    <div style="margin-top:10px"><?= $copiar($cronUrl) ?></div>
+    <p class="help">Mantenha este link em segredo.</p>
+    <form method="post" data-confirm="Gerar nova chave do Cron?"><?= csrf_field() ?><input type="hidden" name="op" value="nova_chave_cron"><button class="btn sec sm" type="submit">Gerar nova chave</button></form>
+  </details>
 </div>
 
-<div class="card">
+<div class="card step-card" id="regras">
   <div class="section-title"><span class="num">4</span><h2>Regras de envio</h2></div>
   <form method="post">
     <?= csrf_field() ?><input type="hidden" name="op" value="envio">
     <div class="row">
-      <div><label>Limite de contatos únicos a cada 24h</label><input type="number" name="limite_diario" min="0" value="<?= e(setting('limite_diario', '250')) ?>">
-        <div class="help">Use o limite da sua conta na Meta: 250 (inicial), 2.000, 10.000, 100.000. 0 = sem limite.</div></div>
-      <div><label>Mensagens por minuto (lote do Cron)</label><input type="number" name="lote_por_minuto" min="1" max="500" value="<?= e(setting('lote_por_minuto', '30')) ?>">
-        <div class="help">Em hospedagem compartilhada, 30 a 60 é o recomendado.</div></div>
-      <div><label>Intervalo entre mensagens (ms)</label><input type="number" name="intervalo_ms" min="0" max="5000" value="<?= e(setting('intervalo_ms', '300')) ?>"></div>
+      <div><label style="margin-top:0">Pessoas diferentes a cada 24h</label><input type="number" name="limite_diario" min="0" value="<?= e(setting('limite_diario', '250')) ?>">
+        <div class="help">O limite da sua conta na Meta: 250 (inicial), 2.000, 10.000, 100.000. Use 0 para sem limite.</div></div>
+      <div><label style="margin-top:0">Mensagens por minuto</label><input type="number" name="lote_por_minuto" min="1" max="500" value="<?= e(setting('lote_por_minuto', '30')) ?>">
+        <div class="help">Em hospedagem compartilhada, 30 a 60 é o ideal.</div></div>
+      <div><label style="margin-top:0">Pausa entre mensagens (ms)</label><input type="number" name="intervalo_ms" min="0" max="5000" value="<?= e(setting('intervalo_ms', '300')) ?>">
+        <div class="help">1000 ms = 1 segundo.</div></div>
     </div>
-    <label>Palavras de descadastro</label>
+    <label>Palavras que descadastram</label>
     <input type="text" name="palavras_optout" value="<?= e(setting('palavras_optout', 'PARAR,SAIR,STOP,CANCELAR,DESCADASTRAR')) ?>">
-    <div class="help">Separadas por vírgula. Se o contato responder exatamente uma delas, ele sai das campanhas.</div>
-    <label>Resposta automática ao descadastro (opcional)</label>
+    <div class="help">Separadas por vírgula. Se o cliente responder exatamente uma delas, ele sai das campanhas.</div>
+    <label>Resposta automática para quem se descadastrar (opcional)</label>
     <textarea name="optout_resposta"><?= e(setting('optout_resposta', '')) ?></textarea>
-    <div class="actions"><button class="btn" type="submit">Salvar regras</button></div>
+    <div class="actions"><button class="btn" type="submit"><?= icon('check', 16) ?> Salvar regras</button></div>
   </form>
 </div>
 
-<div class="card">
+<div class="card step-card" id="teste">
   <div class="section-title"><span class="num">5</span><h2>Teste rápido</h2></div>
-  <p class="small muted">Envia o template padrão <code>hello_world</code> da Meta. Com o número de teste da Meta, o destino precisa estar cadastrado na lista de destinatários do app.</p>
-  <form method="post" class="toolbar">
+  <p class="small muted" style="margin-top:0">Envia o template padrão <code>hello_world</code> da Meta para confirmar que tudo funciona. Com o número de teste da Meta, o destino precisa estar na lista de destinatários do app.</p>
+  <form method="post" class="toolbar" style="margin:0">
     <?= csrf_field() ?><input type="hidden" name="op" value="teste_hello">
-    <div class="grow"><input type="text" name="telefone" placeholder="Seu WhatsApp com DDD" required></div>
-    <button class="btn sec" type="submit">Enviar hello_world</button>
+    <div class="grow"><input type="text" name="telefone" placeholder="Seu WhatsApp com DDD" required inputmode="tel"></div>
+    <button class="btn" type="submit"><?= icon('send', 16) ?> Enviar hello_world</button>
   </form>
+</div>
+
+  </div>
 </div>
 <?php page_footer();

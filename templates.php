@@ -64,17 +64,15 @@ $ultimaSync = $all ? max(array_column($all, 'atualizado_em')) : null;
 
 page_header('Templates', 'templates');
 ?>
-<div class="head">
-  <h1>Templates de mensagem</h1>
-  <div class="actions" style="margin:0">
-    <a class="btn sec" href="https://business.facebook.com/wa/manage/message-templates/" target="_blank" rel="noopener"><?= icon('plus', 16) ?> Criar na Meta</a>
-    <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="op" value="sincronizar">
-      <button class="btn" type="submit"><?= icon('refresh', 16) ?> Sincronizar com a Meta</button></form>
-  </div>
-</div>
-<div class="alert info"><span class="alert-ico"><?= icon('eye') ?></span><div>Para iniciar conversas em massa, o WhatsApp exige <strong>templates aprovados</strong> pela Meta.
-  Crie-os no WhatsApp Manager e depois clique em <strong>Sincronizar</strong>. A aprovação costuma levar de minutos a algumas horas.
-  <?php if ($ultimaSync): ?><br><span class="small">Última sincronização: <?= e(fmt_dt($ultimaSync)) ?></span><?php endif; ?></div></div>
+<?php page_intro('templates', 'Templates', 'Templates são os modelos de mensagem aprovados pela Meta. Toda campanha usa um deles.'
+    . ($ultimaSync ? ' Última sincronização: ' . e(tempo_relativo($ultimaSync)) . '.' : ''),
+    '<a class="btn sec" href="https://business.facebook.com/wa/manage/message-templates/" target="_blank" rel="noopener">' . icon('plus', 16) . ' Criar na Meta</a>'
+    . '<form method="post" class="inline">' . csrf_field() . '<input type="hidden" name="op" value="sincronizar"><button class="btn" type="submit">' . icon('refresh', 16) . ' Sincronizar</button></form>', [
+    ['Crie na Meta', 'Clique em "Criar na Meta" e monte a mensagem no WhatsApp Manager. Use {{1}}, {{2}} nas partes que mudam (ex.: nome).'],
+    ['Aguarde a aprovação', 'A Meta analisa em minutos ou algumas horas. Marketing = promoções; Utilidade = avisos de pedidos e pagamentos.'],
+    ['Sincronize', 'Clique em "Sincronizar" para trazer os templates e o status de aprovação para cá.'],
+    ['Use numa campanha', 'Nos aprovados, clique em "Usar" para começar uma campanha com ele.'],
+]); ?>
 
 <?php if ($all): ?>
 <div class="toolbar" style="align-items:center">
@@ -92,7 +90,8 @@ page_header('Templates', 'templates');
 <?php endif; ?>
 
 <?php if (!$rows): ?>
-  <div class="card"><div class="empty"><?= icon('templates', 36) ?><br><?= $all ? 'Nenhum template com esse filtro.' : 'Nenhum template sincronizado ainda. Clique em "Sincronizar com a Meta".' ?></div></div>
+  <div class="card"><?= $all ? empty_state('search', 'Nenhum template com esse filtro', '', '<a class="btn sec" href="templates.php">Ver todos</a>')
+      : empty_state('templates', 'Nenhum template por aqui ainda', 'Crie seus modelos no WhatsApp Manager da Meta e depois clique em Sincronizar para trazê-los.', '<form method="post" class="inline">' . csrf_field() . '<input type="hidden" name="op" value="sincronizar"><button class="btn" type="submit">' . icon('refresh', 16) . ' Sincronizar agora</button></form>') ?></div>
 <?php else: ?>
 <div class="tpl-grid">
   <?php foreach ($rows as $t):

@@ -45,6 +45,13 @@ function icon(string $name, int $size = 18): string
         'eye-off' => '<path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><path d="m2 2 20 20"/>',
         'at' => '<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.92 7.94"/>',
         'calendar' => '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>',
+        'ajuda' => '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+        'chevron' => '<path d="m6 9 6 6 6-6"/>',
+        'arrow-right' => '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+        'file' => '<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><path d="M14 2v6h6"/>',
+        'key' => '<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/>',
+        'link' => '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+        'info' => '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
         'list' => '<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>',
         'rocket' => '<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>',
     ][$name] ?? '';
@@ -69,16 +76,16 @@ function page_header(string $title, string $active = '', string $extraHead = '')
     $cronOk = $cronUlt && (time() - strtotime($cronUlt)) <= 300;
 
     $items = [
-        ['index.php', 'painel', 'Painel'],
-        ['campanhas.php', 'campanhas', 'Campanhas'],
-        ['contatos.php', 'contatos', 'Contatos'],
-        ['templates.php', 'templates', 'Templates'],
-        ['conversas.php', 'conversas', 'Conversas'],
+        ['index.php', 'painel', 'Painel', 'Resumo dos envios e atalhos'],
+        ['campanhas.php', 'campanhas', 'Campanhas', 'Crie e acompanhe os disparos'],
+        ['contatos.php', 'contatos', 'Contatos', 'Sua lista de clientes'],
+        ['templates.php', 'templates', 'Templates', 'Modelos aprovados pela Meta'],
+        ['conversas.php', 'conversas', 'Conversas', 'Respostas dos clientes'],
     ];
     $admin = [
-        ['configuracoes.php', 'configuracoes', 'Configurações'],
-        ['usuarios.php', 'usuarios', 'Usuários'],
-        ['logs.php', 'logs', 'Logs'],
+        ['configuracoes.php', 'configuracoes', 'Configurações', 'Conexão com a Meta e regras'],
+        ['usuarios.php', 'usuarios', 'Usuários', 'Quem acessa o painel'],
+        ['logs.php', 'logs', 'Logs', 'Histórico de eventos e erros'],
     ];
     $iniciais = '';
     if ($u) {
@@ -101,6 +108,8 @@ function page_header(string $title, string $active = '', string $extraHead = '')
 <?= $extraHead ?>
 </head>
 <body>
+<div class="loadbar" id="loadbar"></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
 <div class="layout">
   <div class="backdrop" onclick="document.getElementById('sidebar').classList.remove('open')"></div>
   <aside class="sidebar" id="sidebar">
@@ -110,20 +119,21 @@ function page_header(string $title, string $active = '', string $extraHead = '')
     </div>
     <nav>
       <div class="nav-label">Principal</div>
-      <?php foreach ($items as [$href, $key, $label]): ?>
-        <a href="<?= $href ?>" class="<?= $active === $key ? 'active' : '' ?>">
-          <?= icon($key) ?><span><?= e($label) ?></span>
+      <?php foreach ($items as [$href, $key, $label, $desc]): ?>
+        <a href="<?= $href ?>" class="<?= $active === $key ? 'active' : '' ?>" title="<?= e($desc) ?>">
+          <?= icon($key) ?><span><?= e($label) ?><small><?= e($desc) ?></small></span>
           <?php if ($key === 'conversas' && $naoLidas > 0): ?><span class="pill"><?= $naoLidas ?></span><?php endif; ?>
         </a>
       <?php endforeach; ?>
       <?php if ($u && $u['perfil'] === 'admin'): ?>
         <div class="nav-label">Administração</div>
-        <?php foreach ($admin as [$href, $key, $label]): ?>
-          <a href="<?= $href ?>" class="<?= $active === $key ? 'active' : '' ?>"><?= icon($key) ?><span><?= e($label) ?></span></a>
+        <?php foreach ($admin as [$href, $key, $label, $desc]): ?>
+          <a href="<?= $href ?>" class="<?= $active === $key ? 'active' : '' ?>" title="<?= e($desc) ?>"><?= icon($key) ?><span><?= e($label) ?><small><?= e($desc) ?></small></span></a>
         <?php endforeach; ?>
       <?php endif; ?>
       <div class="nav-label">Conta</div>
-      <a href="conta.php" class="<?= $active === 'conta' ? 'active' : '' ?>"><?= icon('conta') ?><span>Minha conta</span></a>
+      <a href="ajuda.php" class="<?= $active === 'ajuda' ? 'active' : '' ?>" title="Guia de uso e perguntas frequentes"><?= icon('ajuda') ?><span>Ajuda<small>Guia e dúvidas frequentes</small></span></a>
+      <a href="conta.php" class="<?= $active === 'conta' ? 'active' : '' ?>"><?= icon('conta') ?><span>Minha conta<small>Nome, usuário e senha</small></span></a>
       <a href="logout.php?t=<?= e(csrf_token()) ?>"><?= icon('sair') ?><span>Sair</span></a>
     </nav>
     <?php if ($u): ?>
@@ -135,10 +145,19 @@ function page_header(string $title, string $active = '', string $extraHead = '')
   </aside>
   <div class="content">
     <header class="topbar">
-      <div class="crumb"><?= e($title) ?></div>
+      <div class="crumb"><a href="index.php"><?= icon('painel', 14) ?></a><span>/</span><?= e($title) ?></div>
       <div class="status-chips">
-        <a href="<?= $u && $u['perfil'] === 'admin' ? 'configuracoes.php' : '#' ?>" class="chip <?= $apiOk ? 'ok' : 'off' ?>"><span class="dot"></span>API <?= $apiOk ? 'conectada' : 'pendente' ?></a>
-        <a href="<?= $u && $u['perfil'] === 'admin' ? 'configuracoes.php#cron' : '#' ?>" class="chip <?= $cronOk ? 'ok' : 'off' ?>"><span class="dot"></span>Envio automático <?= $cronOk ? 'ativo' : 'parado' ?></a>
+        <div class="quick" id="quick">
+          <button type="button" class="btn sm" id="quickBtn" aria-haspopup="true" aria-expanded="false"><?= icon('plus', 15) ?> Criar</button>
+          <div class="quick-menu" role="menu">
+            <a href="campanhas.php?acao=nova" role="menuitem"><span class="qi"><?= icon('campanhas', 16) ?></span><span><strong>Nova campanha</strong><small>Enviar um template para seus contatos</small></span></a>
+            <a href="contatos.php?acao=novo" role="menuitem"><span class="qi"><?= icon('conta', 16) ?></span><span><strong>Novo contato</strong><small>Cadastrar uma pessoa manualmente</small></span></a>
+            <a href="contatos.php?acao=importar" role="menuitem"><span class="qi"><?= icon('upload', 16) ?></span><span><strong>Importar contatos</strong><small>Subir uma planilha CSV</small></span></a>
+            <a href="conversas.php?acao=respostas" role="menuitem"><span class="qi"><?= icon('bolt', 16) ?></span><span><strong>Resposta rápida</strong><small>Mensagem pronta para o atendimento</small></span></a>
+          </div>
+        </div>
+        <a href="<?= $u && $u['perfil'] === 'admin' ? 'configuracoes.php' : '#' ?>" class="chip <?= $apiOk ? 'ok' : 'off' ?>" data-tip="<?= $apiOk ? 'O painel está conectado ao WhatsApp da Meta' : 'Falta informar o token e o número em Configurações' ?>"><span class="dot"></span>API <?= $apiOk ? 'conectada' : 'pendente' ?></a>
+        <a href="<?= $u && $u['perfil'] === 'admin' ? 'configuracoes.php#cron' : '#' ?>" class="chip <?= $cronOk ? 'ok' : 'off' ?>" data-tip="<?= $cronOk ? 'A fila de mensagens está sendo processada a cada minuto' : 'O Cron Job não rodou nos últimos 5 minutos: as campanhas ficam paradas' ?>"><span class="dot"></span>Envio automático <?= $cronOk ? 'ativo' : 'parado' ?></a>
         <button type="button" class="icon-btn" id="themeBtn" title="Alternar tema claro/escuro" aria-label="Alternar tema"><span class="i-dark"><?= icon('moon', 17) ?></span><span class="i-light"><?= icon('sun', 17) ?></span></button>
         <?php if ($u): ?><a href="conta.php" class="avatar sm" title="<?= e($u['nome']) ?>"><?= e($iniciais) ?></a><?php endif; ?>
       </div>
@@ -224,10 +243,54 @@ function iniciais(string $nome): string
 
 function render_flashes(): void
 {
-    $ic = ['sucesso' => 'check', 'erro' => 'alert', 'aviso' => 'alert', 'info' => 'eye'];
+    $ic = ['sucesso' => 'check', 'erro' => 'alert', 'aviso' => 'alert', 'info' => 'info'];
     foreach (flashes() as [$type, $msg]) {
-        echo '<div class="alert ' . e($type) . '"><span class="alert-ico">' . icon($ic[$type] ?? 'alert') . '</span><div>' . nl2br(e($msg)) . '</div></div>';
+        $toast = in_array($type, ['sucesso', 'info'], true) && mb_strlen($msg) <= 220 && !str_contains($msg, "\n");
+        echo '<div class="alert ' . e($type) . ($toast ? ' as-toast' : '') . '"><span class="alert-ico">' . icon($ic[$type] ?? 'alert') . '</span><div>' . nl2br(e($msg)) . '</div></div>';
     }
+}
+
+/**
+ * Cabeçalho padrão das páginas: ícone, título, uma frase explicando a página,
+ * botões de ação e o painel recolhível "Como usar esta página".
+ *
+ * @param array<int,array{0:string,1:string}> $passos [título, explicação]
+ */
+function page_intro(string $icone, string $titulo, string $descricao, string $acoes = '', array $passos = [], string $extraTitulo = ''): void
+{
+    $chave = 'ajuda_' . preg_replace('/\W+/', '_', strtolower(strip_accents($titulo)));
+    ?>
+    <section class="intro">
+      <div class="intro-main">
+        <span class="intro-ico"><?= icon($icone, 24) ?></span>
+        <div class="intro-txt">
+          <h1><?= e($titulo) ?><?= $extraTitulo ?></h1>
+          <p><?= $descricao ?></p>
+        </div>
+        <div class="intro-actions">
+          <?php if ($passos): ?><button type="button" class="btn ghost sm help-toggle" data-help="<?= e($chave) ?>" aria-expanded="false"><?= icon('ajuda', 16) ?> Como usar</button><?php endif; ?>
+          <?= $acoes ?>
+        </div>
+      </div>
+      <?php if ($passos): ?>
+      <div class="help-panel" id="<?= e($chave) ?>" hidden>
+        <ol class="help-steps">
+          <?php foreach ($passos as $i => [$t, $d]): ?>
+            <li style="--i:<?= (int)$i ?>"><span class="hs-n"><?= $i + 1 ?></span><div><strong><?= e($t) ?></strong><span><?= $d ?></span></div></li>
+          <?php endforeach; ?>
+        </ol>
+        <a class="small" href="ajuda.php">Ver o guia completo →</a>
+      </div>
+      <?php endif; ?>
+    </section>
+    <?php
+}
+
+/** Estado vazio amigável, com ícone, texto e botão. */
+function empty_state(string $icone, string $titulo, string $texto = '', string $acoes = ''): string
+{
+    return '<div class="empty2"><span class="e-ico">' . icon($icone, 30) . '</span><strong>' . e($titulo) . '</strong>'
+        . ($texto !== '' ? '<p>' . $texto . '</p>' : '') . ($acoes !== '' ? '<div class="actions" style="justify-content:center;margin-top:14px">' . $acoes . '</div>' : '') . '</div>';
 }
 
 function status_label(string $s): array

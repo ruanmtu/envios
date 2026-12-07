@@ -88,7 +88,7 @@ if ($acao === 'publico') {
 
 // ===================== NOVA =====================
 if ($acao === 'nova') {
-    $templates = q("SELECT id, nome, idioma, categoria FROM templates WHERE status = 'APPROVED' ORDER BY nome")->fetchAll();
+    $templates = q("SELECT id, nome, idioma, categoria, componentes FROM templates WHERE status = 'APPROVED' ORDER BY nome")->fetchAll();
     $tpl = null;
     $f = null;
     // Duplicar uma campanha existente: reaproveita template, público e variáveis
@@ -137,37 +137,45 @@ if ($acao === 'nova') {
     $amostra = q("SELECT nome, telefone, campo1, campo2, campo3 $fromAll ORDER BY id LIMIT 1", $pAll)->fetch() ?: ['nome' => 'Maria Silva', 'telefone' => '5585999998888', 'campo1' => '', 'campo2' => '', 'campo3' => ''];
     page_header('Nova campanha', 'campanhas');
     ?>
-    <div class="head"><h1><?= $orig ? 'Duplicar campanha' : 'Nova campanha' ?></h1><a class="btn sec" href="campanhas.php">← Voltar</a></div>
+    <?php page_intro('campanhas', $orig ? 'Duplicar campanha' : 'Nova campanha', 'Siga as etapas: escolha o modelo da mensagem, defina quem vai receber e preencha as partes que mudam para cada pessoa. Nada é enviado nesta tela.',
+        '<a class="btn sec" href="campanhas.php">← Voltar</a>'); ?>
+    <?php $etapa = !$tpl ? 1 : 2; ?>
+    <nav class="stepper" id="stepper">
+      <a href="#etapa1" class="<?= $tpl ? 'feito' : 'atual' ?>"><span class="sn"><?= $tpl ? icon('check', 13) : '1' ?></span>Modelo</a>
+      <a href="#etapa2" class="<?= $tpl ? 'atual' : '' ?>" data-step="2"><span class="sn">2</span>Público</a>
+      <a href="#etapa3" data-step="3"><span class="sn">3</span>Mensagem</a>
+      <a href="#etapa4" data-step="4"><span class="sn">4</span>Revisar</a>
+    </nav>
 
     <?php if (!$templates): ?>
-      <div class="alert aviso"><span class="alert-ico"><?= icon('alert') ?></span><div>Nenhum template aprovado disponível. Crie um template no WhatsApp Manager e <a href="templates.php">sincronize</a>.</div></div>
+      <div class="card"><?= empty_state('templates', 'Você ainda não tem templates aprovados', 'Para enviar campanhas, a Meta exige um modelo de mensagem aprovado. Crie no WhatsApp Manager e depois sincronize aqui.', '<a class="btn" href="templates.php">' . icon('refresh', 16) . ' Ir para Templates</a>') ?></div>
     <?php else: ?>
-    <div class="cols">
+    <div class="<?= $tpl && $f ? 'cols' : '' ?>">
     <div>
-    <div class="card">
-      <div class="section-title"><span class="num">1</span><h2>Escolha o template</h2></div>
-      <form method="get">
-        <input type="hidden" name="acao" value="nova">
-        <?php if ($orig): ?><input type="hidden" name="duplicar" value="<?= (int)$orig['id'] ?>"><?php endif; ?>
-        <div class="toolbar" style="margin:0">
-          <div class="grow"><select name="template_id" onchange="this.form.submit()">
-            <option value="">Selecione…</option>
-            <?php foreach ($templates as $t): ?>
-              <option value="<?= (int)$t['id'] ?>" <?= $tpl && (int)$tpl['id'] === (int)$t['id'] ? 'selected' : '' ?>>
-                <?= e($t['nome']) ?> (<?= e($t['idioma']) ?> · <?= e(strtolower((string)$t['categoria'])) ?>)</option>
-            <?php endforeach; ?>
-          </select></div>
-          <noscript><button class="btn sec" type="submit">Carregar</button></noscript>
-        </div>
-      </form>
+    <div class="card step-card" id="etapa1">
+      <div class="section-title"><span class="num">1</span><h2>Escolha o modelo da mensagem</h2>
+        <?php if ($tpl): ?><span class="state ok"><?= icon('check', 13) ?> <?= e($tpl['nome']) ?></span><?php endif; ?></div>
+      <p class="help" style="margin-top:-6px">São os templates aprovados pela Meta. Clique em um para usar.</p>
+      <div class="tpl-pick">
+        <?php foreach ($templates as $t):
+            $tf = template_fields(json_decode((string)$t['componentes'], true) ?: []);
+            $qs = array_filter(['acao' => 'nova', 'template_id' => $t['id'], 'duplicar' => $orig['id'] ?? null]); ?>
+          <a href="campanhas.php?<?= e(http_build_query($qs)) ?>#etapa2" class="<?= $tpl && (int)$tpl['id'] === (int)$t['id'] ? 'on' : '' ?>">
+            <strong><?= e($t['nome']) ?><span class="ck"><?= icon('check', 12) ?></span></strong>
+            <p><?= e($tf['body_text']) ?></p>
+            <small><?= e(['MARKETING' => 'Marketing', 'UTILITY' => 'Utilidade', 'AUTHENTICATION' => 'Autenticação'][$t['categoria']] ?? $t['categoria']) ?> · <?= e($t['idioma']) ?><?= count($tf['body']) ? ' · ' . count($tf['body']) . ' variável(is)' : '' ?></small>
+          </a>
+        <?php endforeach; ?>
+      </div>
     </div>
 
     <?php if ($tpl && $f): ?>
-    <form method="post" class="card" id="form-campanha">
+    <form method="post" id="form-campanha">
       <?= csrf_field() ?>
       <input type="hidden" name="op" value="criar">
       <input type="hidden" name="template_id" value="<?= (int)$tpl['id'] ?>">
-      <div class="section-title"><span class="num">2</span><h2>Dados e público</h2></div>
+      <div class="card step-card" id="etapa2">
+      <div class="section-title"><span class="num">2</span><h2>Para quem enviar</h2></div>
       <label style="margin-top:0">Nome da campanha *</label>
       <input type="text" name="nome" required placeholder="Ex.: Black Friday 2026" value="<?= e($pre['nome']) ?>">
       <div class="row">
@@ -185,9 +193,15 @@ if ($acao === 'nova') {
       <div class="audience"><?= icon('contatos', 22) ?><div><strong id="publico-n"><?= nf($totalAptos) ?></strong> <span>contato(s) aptos vão receber</span>
         <div class="small" id="publico-aviso" style="opacity:.8"></div></div></div>
 
+      </div>
+
+      <div class="card step-card" id="etapa3">
+      <div class="section-title"><span class="num">3</span><h2>Partes que mudam para cada pessoa</h2></div>
+      <?php if (!$f['header'] && !$f['body'] && !$f['buttons']): ?>
+        <p class="muted small" style="margin:0">Este template não tem variáveis: todos recebem exatamente o mesmo texto. Pode seguir para a revisão.</p>
+      <?php endif; ?>
       <?php if ($f['header'] || $f['body'] || $f['buttons']): ?>
-      <div class="section-title" style="margin-top:26px"><span class="num">3</span><h2>Variáveis</h2></div>
-      <p class="help" style="margin-top:0">Use texto fixo e/ou os dados do contato. Clique para inserir no campo selecionado:</p>
+      <p class="help" style="margin-top:0">Cada <code>{{1}}</code>, <code>{{2}}</code>… do template é trocado pelo que você escrever aqui. Use texto fixo ou os dados do contato (clique para inserir no campo selecionado). A prévia ao lado mostra o resultado.</p>
       <div class="vars-hint">
         <?php foreach (['{primeiro_nome|Cliente}', '{nome}', '{primeiro_nome}', '{telefone}', '{campo1}', '{campo2}', '{campo3}'] as $v): ?>
           <button type="button" data-var="<?= e($v) ?>"><?= e($v) ?></button>
@@ -220,8 +234,19 @@ if ($acao === 'nova') {
       <?php endforeach; ?>
       <?php endif; ?>
 
-      <div class="actions"><button class="btn" type="submit"><?= icon('check', 16) ?> Criar campanha (rascunho)</button></div>
-      <p class="help">Nada é enviado agora. Na próxima tela você confere, envia um teste e inicia o envio.</p>
+      </div>
+
+      <div class="card step-card" id="etapa4">
+        <div class="section-title"><span class="num">4</span><h2>Revisar</h2></div>
+        <div class="review">
+          <div><span>Modelo</span><strong><?= e($tpl['nome']) ?></strong></div>
+          <div><span>Nome</span><strong id="rv-nome">—</strong></div>
+          <div><span>Público</span><strong id="rv-publico">—</strong></div>
+          <div><span>Quando</span><strong id="rv-quando">Ao clicar em "Iniciar envio"</strong></div>
+        </div>
+        <div class="actions"><button class="btn" type="submit"><?= icon('check', 16) ?> Criar campanha (rascunho)</button></div>
+        <p class="help">Fique tranquilo: nada é enviado agora. Na próxima tela você envia um teste para o seu número e só então inicia o envio.</p>
+      </div>
     </form>
     <?php endif; ?>
     </div>
@@ -282,6 +307,25 @@ if ($acao === 'nova') {
           av.textContent = limite > 0 && d.total > limite ? 'Acima do limite de ' + limite.toLocaleString('pt-BR') + ' contatos/24h: o envio será dividido em cerca de ' + Math.ceil(d.total / limite) + ' dias.' : '';
         }).catch(function () { n.style.opacity = 1; });
       }
+      // Revisão ao vivo
+      function revisar() {
+        var nm = form.querySelector('[name=nome]').value.trim(), ft = document.getElementById('filtro_tag'), ex = document.getElementById('excluir_tag'), ag = form.querySelector('[name=agendar_para]').value;
+        document.getElementById('rv-nome').textContent = nm || '— (preencha o nome)';
+        document.getElementById('rv-publico').textContent = n.textContent + ' contato(s) · ' + (ft.value ? 'tag ' + ft.value : 'todos os aptos') + (ex.value ? ', exceto ' + ex.value : '');
+        document.getElementById('rv-quando').textContent = ag ? new Date(ag).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'Ao clicar em "Iniciar envio"';
+      }
+      form.addEventListener('input', revisar); form.addEventListener('change', revisar);
+      new MutationObserver(revisar).observe(n, { childList: true, characterData: true, subtree: true });
+      revisar();
+      // Etapa atual conforme a rolagem
+      if ('IntersectionObserver' in window) {
+        var links = document.querySelectorAll('#stepper a[data-step]');
+        var so = new IntersectionObserver(function (ents) {
+          ents.forEach(function (en) { if (!en.isIntersecting) return; var k = +en.target.id.replace('etapa', '');
+            links.forEach(function (l) { var st = +l.getAttribute('data-step'); l.classList.toggle('atual', st === k); l.classList.toggle('feito', st < k); }); });
+        }, { rootMargin: '-40% 0px -55% 0px' });
+        ['etapa2', 'etapa3', 'etapa4'].forEach(function (id) { var el = document.getElementById(id); if (el) so.observe(el); });
+      }
       document.getElementById('filtro_tag').addEventListener('change', publico);
       document.getElementById('excluir_tag').addEventListener('change', publico);
       publico();
@@ -326,7 +370,13 @@ $rows = q("SELECT c.*,
 
 page_header('Campanhas', 'campanhas');
 ?>
-<div class="head"><h1>Campanhas</h1><a class="btn" href="campanhas.php?acao=nova"><?= icon('plus', 16) ?> Nova campanha</a></div>
+<?php page_intro('campanhas', 'Campanhas', 'Uma campanha envia um template aprovado para um grupo de contatos. Aqui você cria, acompanha o andamento e vê os resultados.',
+    '<a class="btn" href="campanhas.php?acao=nova">' . icon('plus', 16) . ' Nova campanha</a>', [
+    ['Crie a campanha', 'Clique em "Nova campanha", escolha o template e para quem enviar.'],
+    ['Envie um teste', 'Na tela da campanha, mande um teste para o seu WhatsApp e confira.'],
+    ['Inicie o envio', 'As mensagens saem aos poucos, a cada minuto, respeitando o limite diário.'],
+    ['Acompanhe', 'Veja quantas foram entregues, lidas e quem respondeu. Clique numa linha para abrir.'],
+]); ?>
 
 <nav class="tabs">
   <a class="<?= $fStatus === '' ? 'on' : '' ?>" href="campanhas.php<?= $busca !== '' ? '?q=' . e(urlencode($busca)) : '' ?>">Todas<span class="n"><?= nf(array_sum($porStatus)) ?></span></a>
@@ -341,7 +391,8 @@ page_header('Campanhas', 'campanhas');
     <div class="grow search-box"><?= icon('search', 16) ?><input type="search" name="q" value="<?= e($busca) ?>" placeholder="Buscar por nome da campanha ou template"></div>
   </form>
   <?php if (!$rows): ?>
-    <div class="empty"><?= icon('campanhas', 36) ?><br><?= $where ? 'Nenhuma campanha encontrada com esse filtro.' : 'Nenhuma campanha criada ainda.' ?></div>
+    <?= $where ? empty_state('search', 'Nada encontrado', 'Nenhuma campanha corresponde a esse filtro.', '<a class="btn sec" href="campanhas.php">Limpar filtro</a>')
+        : empty_state('campanhas', 'Nenhuma campanha ainda', 'Crie sua primeira campanha para enviar um template aos seus contatos.', '<a class="btn" href="campanhas.php?acao=nova">' . icon('plus', 16) . ' Criar campanha</a>') ?>
   <?php else: ?>
   <div class="table-wrap"><table>
     <tr><th>Campanha</th><th>Público</th><th>Status</th><th>Progresso</th><th>Leitura</th><th>Falhas</th><th>Criada</th></tr>

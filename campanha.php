@@ -93,6 +93,7 @@ if (is_post()) {
         $contatoTeste = find_contact_by_phone($tel) ?? ['nome' => post('nome') ?: 'Teste', 'telefone' => $tel];
         $r = $wa->sendTemplate($tel, $c['template_nome'], $c['template_idioma'], build_components($cfg, $contatoTeste));
         if ($r['ok']) {
+            $_SESSION['teste_ok'][$id] = true;
             flash('sucesso', 'Mensagem de teste enviada para ' . format_phone($tel) . '. Confira no WhatsApp.');
         } else {
             flash('erro', 'A Meta recusou o teste (código ' . $r['error']['code'] . '): ' . $r['error']['message']);
@@ -157,16 +158,57 @@ $pendentes = $stats['pendente'] ?? 0;
 
 page_header('Campanha: ' . $c['nome'], 'campanhas', in_array($c['status'], ['enviando'], true) ? '<meta http-equiv="refresh" content="60">' : '');
 ?>
-<div class="head">
-  <h1><?= e($c['nome']) ?> <?= badge($c['status']) ?></h1>
-  <div class="actions" style="margin:0">
-    <a class="btn sec" href="campanhas.php?acao=nova&duplicar=<?= $id ?>"><?= icon('copy', 16) ?> Duplicar</a>
-    <?php if ($c['status'] !== 'rascunho'): ?><a class="btn sec" href="<?= e($self) ?>&exportar=1"><?= icon('download', 16) ?> Relatório</a><?php endif; ?>
-    <a class="btn ghost" href="campanhas.php">← Campanhas</a>
-  </div>
-</div>
+<?php
+page_intro('campanhas', $c['nome'], 'Modelo <strong>' . e($c['template_nome']) . '</strong> · ' . ($c['filtro_tag'] ? 'tag ' . e($c['filtro_tag']) : 'todos os contatos aptos') . (!empty($c['excluir_tag']) ? ', exceto ' . e($c['excluir_tag']) : '') . ' · criada ' . e(tempo_relativo($c['criado_em'])),
+    '<a class="btn sec" href="campanhas.php?acao=nova&duplicar=' . $id . '">' . icon('copy', 16) . ' Duplicar</a>'
+    . ($c['status'] !== 'rascunho' ? '<a class="btn sec" href="' . e($self) . '&exportar=1">' . icon('download', 16) . ' Relatório</a>' : '')
+    . '<a class="btn ghost" href="campanhas.php">← Campanhas</a>', [
+    ['Confira a prévia', 'Veja abaixo como a mensagem vai chegar, com os dados de um contato de exemplo.'],
+    ['Envie um teste', 'Em "Enviar teste", mande para o seu WhatsApp e confira o resultado no celular.'],
+    ['Inicie o envio', 'Clique em "Iniciar envio". Você pode pausar ou cancelar a qualquer momento.'],
+    ['Acompanhe', 'Os números se atualizam sozinhos. Falhas mostram o motivo na lista no fim da página.'],
+], ' ' . badge($c['status']));
 
-<div class="grid">
+$cronUlt = setting('cron_ultima');
+$cronOk = $cronUlt && (time() - strtotime($cronUlt)) <= 300;
+$testeOk = !empty($_SESSION['teste_ok'][$id]);
+$minutos = $lote > 0 ? (int)ceil($pendentes / $lote) : 0;
+$agendadoFuturo = $c['agendar_para'] && strtotime($c['agendar_para']) > time();
+?>
+<?php if ($c['status'] === 'rascunho'): ?>
+  <div class="next">
+    <span class="nx-ico"><?= icon('rocket', 22) ?></span>
+    <div class="nx-t"><strong>Próximo passo: <?= $testeOk ? 'iniciar o envio' : 'enviar um teste' ?></strong>
+      <ul class="checklist" style="margin-top:8px">
+        <li class="ok"><span class="ck"><?= icon('check', 12) ?></span><span>Campanha criada</span></li>
+        <li class="<?= $testeOk ? 'ok' : '' ?>"><span class="ck"><?= icon('check', 12) ?></span><span>Teste enviado para o seu WhatsApp <?= $testeOk ? '' : '(recomendado)' ?></span></li>
+        <li><span class="ck"><?= icon('check', 12) ?></span><span><?= $agendadoFuturo ? 'Agendar para ' . e(fmt_dt($c['agendar_para'])) : 'Iniciar o envio para ' . nf($elegiveis) . ' contato(s)' ?></span></li>
+      </ul></div>
+    <a class="btn <?= $testeOk ? '' : 'sec' ?>" href="#<?= $testeOk ? 'acoes' : 'teste' ?>"><?= $testeOk ? icon('play', 15) . ' Ir para o envio' : icon('send', 15) . ' Enviar teste' ?></a>
+  </div>
+<?php elseif ($c['status'] === 'agendada'): ?>
+  <div class="next roxo azul"><span class="nx-ico"><?= icon('calendar', 22) ?></span>
+    <div class="nx-t"><strong>Agendada para <?= e(fmt_dt($c['agendar_para'])) ?></strong><p>Começa sozinha no horário marcado<?= $cronOk ? '' : ', <strong>mas o envio automático está parado</strong>: peça ao administrador para verificar o Cron Job' ?>. Você pode pausar ou cancelar antes disso.</p></div></div>
+<?php elseif ($c['status'] === 'enviando'): ?>
+  <div class="next <?= $cronOk ? 'azul' : 'vermelho' ?>"><span class="nx-ico"><?= $cronOk ? '<span class="pulse-dot"></span>' : icon('alert', 22) ?></span>
+    <div class="nx-t"><strong><?= $cronOk ? 'Enviando agora' : 'Envio travado: o envio automático está parado' ?></strong>
+      <p><?= $cronOk
+        ? nf($pendentes) . ' mensagem(ns) na fila. ' . ($pendentes > 0 ? 'Previsão: cerca de ' . ($minutos < 60 ? $minutos . ' min' : round($minutos / 60, 1) . ' h') . ($limite > 0 && $pendentes > $limite ? ', ou mais dias por causa do limite diário de ' . nf($limite) . ' contatos' : '') . '. ' : '') . 'Esta página se atualiza sozinha a cada minuto.'
+        : 'As mensagens só saem quando o Cron Job roda a cada minuto. Última execução: ' . e($cronUlt ? tempo_relativo($cronUlt) : 'nunca') . '.' ?></p></div></div>
+<?php elseif ($c['status'] === 'pausada'): ?>
+  <div class="next amarelo"><span class="nx-ico"><?= icon('pause', 22) ?></span>
+    <div class="nx-t"><strong>Campanha pausada</strong><p>Nenhuma mensagem sai enquanto estiver pausada. Se ela pausou sozinha, provavelmente houve um problema com o template, o pagamento ou o token: veja o motivo nas mensagens com falha abaixo.</p></div>
+    <a class="btn" href="#acoes"><?= icon('play', 15) ?> Retomar</a></div>
+<?php elseif ($c['status'] === 'concluida'): ?>
+  <div class="next"><span class="nx-ico"><?= icon('check', 22) ?></span>
+    <div class="nx-t"><strong>Campanha concluída</strong><p><?= nf($entregues) ?> entregue(s), <?= nf($stats['lida'] ?? 0) ?> lida(s) e <?= nf($respostas) ?> pessoa(s) responderam. <?= ($stats['falhou'] ?? 0) > 0 ? nf($stats['falhou']) . ' falharam: você pode tentar de novo em "Reenviar falhas".' : '' ?></p></div>
+    <?php if ($respostas > 0): ?><a class="btn sec" href="conversas.php"><?= icon('conversas', 15) ?> Ver respostas</a><?php endif; ?></div>
+<?php elseif ($c['status'] === 'cancelada'): ?>
+  <div class="next vermelho"><span class="nx-ico"><?= icon('x', 22) ?></span>
+    <div class="nx-t"><strong>Campanha cancelada</strong><p>As mensagens que estavam na fila não foram enviadas. Para enviar de novo, use "Duplicar".</p></div></div>
+<?php endif; ?>
+
+<div class="grid g6">
   <div class="stat"><div class="ico"><?= icon('contatos', 20) ?></div><div class="n"><?= nf($c['status'] === 'rascunho' ? $elegiveis : $total) ?></div><div class="l"><?= $c['status'] === 'rascunho' ? 'Contatos aptos agora' : 'Destinatários' ?></div></div>
   <div class="stat c2"><div class="ico"><?= icon('send', 20) ?></div><div class="n"><?= nf($enviadas) ?></div><div class="l">Enviadas</div></div>
   <div class="stat"><div class="ico"><?= icon('check', 20) ?></div><div class="n"><?= nf($entregues) ?></div><div class="l">Entregues<?= $enviadas ? ' · ' . $pc($entregues) . '%' : '' ?></div></div>
@@ -217,7 +259,7 @@ page_header('Campanha: ' . $c['nome'], 'campanhas', in_array($c['status'], ['env
     </dl>
   </div>
 
-  <div class="card">
+  <div class="card" id="acoes">
     <h2>Ações</h2>
     <?php if ($c['status'] === 'rascunho'): ?>
       <form method="post" data-confirm="Iniciar o envio para <?= $elegiveis ?> contato(s)? Cada mensagem é cobrada pela Meta.">
@@ -250,7 +292,7 @@ page_header('Campanha: ' . $c['nome'], 'campanhas', in_array($c['status'], ['env
       <?php endif; ?>
     </div>
 
-    <h2 style="margin-top:22px">Enviar teste</h2>
+    <h2 style="margin-top:22px" id="teste">Enviar teste</h2>
     <form method="post">
       <?= csrf_field() ?><input type="hidden" name="op" value="teste"><input type="hidden" name="id" value="<?= $id ?>">
       <div class="row">

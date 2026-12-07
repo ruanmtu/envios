@@ -308,13 +308,9 @@ if ($acao === 'novo' || $acao === 'editar') {
     }
     page_header($c['id'] ? 'Editar contato' : 'Novo contato', 'contatos');
     ?>
-    <div class="head">
-      <h1><?php if ($c['id']): ?><span class="avatar"><?= e(iniciais($c['nome'] ?: '#')) ?></span><?php endif; ?><?= $c['id'] ? e($c['nome'] ?: format_phone($c['telefone'])) : 'Novo contato' ?></h1>
-      <div class="actions" style="margin:0">
-        <?php if ($c['id']): ?><a class="btn sec" href="conversas.php?tel=<?= e($c['telefone']) ?>"><?= icon('conversas', 16) ?> Conversa</a><?php endif; ?>
-        <a class="btn sec" href="contatos.php">← Voltar</a>
-      </div>
-    </div>
+    <?php page_intro($c['id'] ? 'conta' : 'plus', $c['id'] ? ($c['nome'] ?: format_phone($c['telefone'])) : 'Novo contato',
+        $c['id'] ? e(format_phone($c['telefone'])) . ' · cadastrado ' . e(tempo_relativo($c['criado_em'])) : 'Preencha pelo menos o WhatsApp. Marque o opt-in apenas se a pessoa autorizou receber suas mensagens.',
+        ($c['id'] ? '<a class="btn sec" href="conversas.php?tel=' . e($c['telefone']) . '">' . icon('conversas', 16) . ' Conversa</a>' : '') . '<a class="btn ghost" href="contatos.php">← Voltar</a>'); ?>
     <div class="cols">
     <div>
     <div class="card">
@@ -402,26 +398,104 @@ if ($acao === 'novo' || $acao === 'editar') {
 // ===================== IMPORTAR =====================
 if ($acao === 'importar') {
     page_header('Importar contatos', 'contatos');
+    page_intro('upload', 'Importar contatos', 'Suba uma planilha com seus clientes. O sistema reconhece as colunas sozinho, corrige os telefones e não duplica quem já está cadastrado.',
+        '<a class="btn sec" href="modelo-contatos.csv" download>' . icon('download', 16) . ' Baixar modelo</a><a class="btn ghost" href="contatos.php">← Voltar</a>', [
+        ['Prepare a planilha', 'No Excel, use as colunas nome, telefone e, se quiser, tags, campo1, campo2, campo3. Só o telefone é obrigatório.'],
+        ['Salve como CSV', 'Arquivo → Salvar como → "CSV (separado por ponto e vírgula)".'],
+        ['Arraste o arquivo', 'Solte o arquivo na área abaixo e confira a prévia das primeiras linhas.'],
+        ['Confirme e importe', 'Informe de onde veio a autorização (opt-in) e clique em Importar.'],
+    ]);
     ?>
-    <div class="head"><h1>Importar contatos (CSV)</h1><a class="btn sec" href="contatos.php">← Voltar</a></div>
-    <div class="card">
-      <p>Envie um arquivo <strong>.csv</strong> (pode salvar pelo Excel em "CSV separado por ponto e vírgula"). A primeira linha pode ter os títulos:</p>
-      <p><code>nome;telefone;tags;campo1;campo2;campo3</code></p>
-      <p class="muted small">Só a coluna <strong>telefone</strong> é obrigatória. Números já cadastrados são atualizados, e quem pediu para sair continua descadastrado.</p>
-      <form method="post" enctype="multipart/form-data">
-        <?= csrf_field() ?>
-        <input type="hidden" name="op" value="importar">
-        <label>Arquivo CSV</label>
-        <input type="file" name="arquivo" accept=".csv,.txt,text/csv" required>
-        <div class="row">
-          <div><label>Origem do opt-in *</label><input type="text" name="optin_origem" placeholder="Ex.: cadastro no site em 2026" required></div>
-          <div><label>Adicionar tag a todos (opcional)</label><input type="text" name="tag" placeholder="Ex.: lista-novembro"></div>
+    <form method="post" enctype="multipart/form-data" id="form-import">
+      <?= csrf_field() ?>
+      <input type="hidden" name="op" value="importar">
+      <div class="cols">
+      <div>
+        <div class="card">
+          <div class="section-title"><span class="num">1</span><h2>Escolha o arquivo</h2></div>
+          <label class="drop" id="drop">
+            <input type="file" name="arquivo" id="arquivo" accept=".csv,.txt,text/csv" required>
+            <span class="d-ico"><?= icon('upload', 26) ?></span>
+            <strong id="drop-t">Arraste o arquivo CSV aqui</strong>
+            <small id="drop-s">ou clique para escolher · até 10 MB</small>
+          </label>
+          <div class="csv-preview" id="preview">
+            <div class="col-chips" id="cols"></div>
+            <div class="table-wrap"><table id="prev-table"></table></div>
+            <p class="help" id="prev-info"></p>
+          </div>
         </div>
-        <label class="check" style="margin-top:16px"><input type="checkbox" name="confirmo" value="1" required>
-          <span>Confirmo que <strong>todos</strong> os contatos deste arquivo autorizaram receber mensagens da minha empresa pelo WhatsApp. Listas compradas ou sem autorização violam as políticas da Meta e a LGPD, e podem levar ao bloqueio do número.</span></label>
-        <div class="actions"><button class="btn" type="submit">Importar</button></div>
-      </form>
-    </div>
+
+        <div class="card">
+          <div class="section-title"><span class="num">2</span><h2>Informações da importação</h2></div>
+          <div class="row">
+            <div><label style="margin-top:0">De onde vieram esses contatos? *</label><input type="text" name="optin_origem" placeholder="Ex.: cadastro no site em 2026" required>
+              <div class="help">Fica registrado como prova da autorização (opt-in).</div></div>
+            <div><label style="margin-top:0">Colocar uma tag em todos (opcional)</label><input type="text" name="tag" placeholder="Ex.: lista-novembro" list="lista-tags-imp">
+              <datalist id="lista-tags-imp"><?php foreach (all_tags() as $t): ?><option value="<?= e($t) ?>"><?php endforeach; ?></datalist>
+              <div class="help">Facilita enviar uma campanha só para este grupo.</div></div>
+          </div>
+          <label class="check" style="margin-top:16px"><input type="checkbox" name="confirmo" value="1" required>
+            <span>Confirmo que <strong>todos</strong> os contatos deste arquivo autorizaram receber mensagens da minha empresa pelo WhatsApp. Listas compradas ou sem autorização violam as políticas da Meta e a LGPD, e podem levar ao bloqueio do número.</span></label>
+          <div class="actions"><button class="btn" type="submit"><?= icon('upload', 16) ?> Importar contatos</button></div>
+        </div>
+      </div>
+      <div>
+        <div class="card">
+          <h2>Como o arquivo deve ficar</h2>
+          <div class="table-wrap"><table class="small">
+            <tr><th>nome</th><th>telefone</th><th>tags</th></tr>
+            <tr><td>Maria Silva</td><td>85 99999-1111</td><td>vip</td></tr>
+            <tr><td>João Lima</td><td>5585988887777</td><td>clientes</td></tr>
+          </table></div>
+          <ul class="checklist small" style="margin-top:14px">
+            <li class="ok"><span class="ck"><?= icon('check', 12) ?></span><span>Telefone com DDD (o 55 é opcional)</span></li>
+            <li class="ok"><span class="ck"><?= icon('check', 12) ?></span><span>Separado por ponto e vírgula ou vírgula</span></li>
+            <li class="ok"><span class="ck"><?= icon('check', 12) ?></span><span>Quem já existe é atualizado, não duplicado</span></li>
+            <li class="ok"><span class="ck"><?= icon('check', 12) ?></span><span>Quem pediu para sair continua descadastrado</span></li>
+          </ul>
+        </div>
+      </div>
+      </div>
+    </form>
+    <script>
+    (function () {
+      var drop = document.getElementById('drop'), inp = document.getElementById('arquivo');
+      ['dragenter', 'dragover'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
+      ['dragleave', 'drop'].forEach(function (ev) { drop.addEventListener(ev, function () { drop.classList.remove('over'); }); });
+      drop.addEventListener('drop', function (e) { e.preventDefault(); if (e.dataTransfer.files.length) { inp.files = e.dataTransfer.files; mostrar(); } });
+      inp.addEventListener('change', mostrar);
+      var aliases = { nome: ['nome', 'name', 'cliente', 'nome completo'], telefone: ['telefone', 'celular', 'whatsapp', 'fone', 'phone', 'numero', 'número', 'tel'],
+        tags: ['tags', 'tag', 'grupo', 'grupos', 'etiqueta', 'etiquetas'], campo1: ['campo1', 'campo 1'], campo2: ['campo2', 'campo 2'], campo3: ['campo3', 'campo 3'] };
+      function esc(t) { var d = document.createElement('div'); d.textContent = t; return d.innerHTML; }
+      function mostrar() {
+        var f = inp.files[0]; if (!f) return;
+        drop.classList.add('has-file');
+        document.getElementById('drop-t').textContent = f.name;
+        document.getElementById('drop-s').textContent = (f.size / 1024).toFixed(0) + ' KB · clique para trocar';
+        var r = new FileReader();
+        r.onload = function () {
+          var txt = String(r.result).replace(/^﻿/, ''), linhas = txt.split(/\r\n|\r|\n/).filter(function (l) { return l.trim() !== ''; });
+          if (!linhas.length) return;
+          var p = linhas[0], cont = { ';': p.split(';').length, ',': p.split(',').length, '\t': p.split('\t').length };
+          var d = Object.keys(cont).sort(function (a, b) { return cont[b] - cont[a]; })[0];
+          var split = function (l) { return l.split(d).map(function (c) { return c.replace(/^"|"$/g, '').trim(); }); };
+          var head = split(p), mapa = {}, temCab = false;
+          head.forEach(function (h, i) { var hl = h.toLowerCase(); Object.keys(aliases).forEach(function (k) { if (aliases[k].indexOf(hl) >= 0 && !(k in mapa)) { mapa[k] = i; temCab = true; } }); });
+          var corpo = temCab ? linhas.slice(1) : linhas, chips = '';
+          Object.keys(aliases).forEach(function (k) { chips += '<span class="tag" style="' + (k in mapa || !temCab && ['nome', 'telefone'].indexOf(k) >= 0 ? 'border-color:var(--primary);color:var(--primary-700)' : 'opacity:.5') + '">' + (k in mapa || !temCab && ['nome', 'telefone'].indexOf(k) >= 0 ? '✓ ' : '') + k + '</span>'; });
+          document.getElementById('cols').innerHTML = '<strong class="small" style="margin-right:4px">Colunas reconhecidas:</strong>' + chips;
+          var th = (temCab ? head : head.map(function (_, i) { return 'coluna ' + (i + 1); })).map(function (h, i) { var m = Object.keys(mapa).some(function (k) { return mapa[k] === i; }); return '<th class="' + (m ? 'map' : '') + '">' + esc(h) + '</th>'; }).join('');
+          var rows = corpo.slice(0, 5).map(function (l) { return '<tr>' + split(l).map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('');
+          document.getElementById('prev-table').innerHTML = '<tr>' + th + '</tr>' + rows;
+          var aviso = temCab && !('telefone' in mapa) ? ' <strong style="color:var(--danger)">Atenção: não encontrei a coluna "telefone".</strong>' : '';
+          document.getElementById('prev-info').innerHTML = 'Prévia das primeiras linhas · <strong>' + corpo.length.toLocaleString('pt-BR') + '</strong> contato(s) no arquivo.' + aviso;
+          document.getElementById('preview').classList.add('show');
+        };
+        r.readAsText(f.slice(0, 2 * 1024 * 1024), 'UTF-8');
+      }
+    })();
+    </script>
     <?php
     page_footer();
     exit;
@@ -441,14 +515,15 @@ $qsAtual = $filtros ? '?' . http_build_query(array_merge($filtros, $page > 1 ? [
 
 page_header('Contatos', 'contatos');
 ?>
-<div class="head">
-  <h1>Contatos</h1>
-  <div class="actions" style="margin:0">
-    <a class="btn" href="contatos.php?acao=novo"><?= icon('plus', 16) ?> Novo</a>
-    <a class="btn sec" href="contatos.php?acao=importar"><?= icon('upload', 16) ?> Importar CSV</a>
-    <a class="btn sec" href="contatos.php?<?= e(http_build_query(array_merge($filtros, ['acao' => 'exportar']))) ?>"><?= icon('download', 16) ?> Exportar</a>
-  </div>
-</div>
+<?php page_intro('contatos', 'Contatos', 'Sua lista de clientes. Só recebem campanhas os contatos <strong>aptos</strong>: que autorizaram (opt-in) e não pediram para sair.',
+    '<a class="btn" href="contatos.php?acao=novo">' . icon('plus', 16) . ' Novo</a>'
+    . '<a class="btn sec" href="contatos.php?acao=importar">' . icon('upload', 16) . ' Importar</a>'
+    . '<a class="btn sec" href="contatos.php?' . e(http_build_query(array_merge($filtros, ['acao' => 'exportar']))) . '">' . icon('download', 16) . ' Exportar</a>', [
+    ['Adicione contatos', 'Importe uma planilha CSV ou cadastre manualmente em "Novo".'],
+    ['Organize com tags', 'Marque vários contatos na caixinha à esquerda e use "Adicionar tag" na barra que aparece embaixo.'],
+    ['Filtre', 'Use as abas (Aptos, Sem opt-in…), a busca e o filtro de tag para encontrar quem precisa.'],
+    ['Abra a ficha', 'Clique na linha do contato para editar, ver o histórico de campanhas e anotar observações.'],
+]); ?>
 
 <nav class="tabs">
   <?php foreach ($abas as $k => [$label, $n]): ?>
@@ -474,8 +549,8 @@ page_header('Contatos', 'contatos');
 <input type="hidden" name="voltar" value="<?= e($qsAtual) ?>">
 <div class="card">
   <?php if (!$rows): ?>
-    <div class="empty"><?= icon('contatos', 36) ?><br>Nenhum contato encontrado.
-      <?php if (!$filtros): ?><br><a href="contatos.php?acao=importar">Importe uma lista</a> ou <a href="contatos.php?acao=novo">cadastre manualmente</a>.<?php endif; ?></div>
+    <?= $filtros ? empty_state('search', 'Nenhum contato encontrado', 'Tente outra busca ou limpe os filtros.', '<a class="btn sec" href="contatos.php">Limpar filtros</a>')
+        : empty_state('contatos', 'Sua lista está vazia', 'Comece importando uma planilha com seus clientes ou cadastre um contato manualmente.', '<a class="btn" href="contatos.php?acao=importar">' . icon('upload', 16) . ' Importar planilha</a><a class="btn sec" href="contatos.php?acao=novo">' . icon('plus', 16) . ' Cadastrar</a>') ?>
   <?php else: ?>
   <div class="table-wrap"><table>
     <tr><th class="chk"><input type="checkbox" data-check-all="ids" aria-label="Selecionar todos"></th><th>Contato</th><th>Tags</th><th>Situação</th><th>Última interação</th><th></th></tr>

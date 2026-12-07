@@ -97,7 +97,7 @@ $respostasRapidas = q('SELECT * FROM respostas_rapidas ORDER BY atalho')->fetchA
 if (get('acao') === 'respostas') {
     page_header('Respostas rápidas', 'conversas');
     ?>
-    <div class="head"><h1>Respostas rápidas</h1><a class="btn sec" href="conversas.php">← Conversas</a></div>
+    <?php page_intro('bolt', 'Respostas rápidas', 'Mensagens prontas para agilizar o atendimento. Na conversa, clique no atalho ou digite <code>/atalho</code> para inserir o texto.', '<a class="btn ghost" href="conversas.php">← Conversas</a>'); ?>
     <div class="cols">
       <div class="card">
         <?php if (!$respostasRapidas): ?>
@@ -203,10 +203,13 @@ $diaLabel = function (string $dt): string {
 
 page_header($tel !== '' ? 'Conversa' : 'Conversas', 'conversas');
 ?>
-<div class="head">
-  <h1>Conversas<?php if ($totalNaoLidas): ?> <span class="badge verde"><?= nf($totalNaoLidas) ?> não lida(s)</span><?php endif; ?></h1>
-  <a class="btn sec" href="conversas.php?acao=respostas"><?= icon('bolt', 16) ?> Respostas rápidas</a>
-</div>
+<?php page_intro('conversas', 'Conversas', 'Aqui chegam as respostas dos clientes. Você pode responder com texto livre por até <strong>24 horas</strong> após a última mensagem de cada cliente.',
+    '<a class="btn sec" href="conversas.php?acao=respostas">' . icon('bolt', 16) . ' Respostas rápidas</a>', [
+    ['Escolha a conversa', 'Clique em um contato na lista. Os não lidos aparecem em destaque com um número verde.'],
+    ['Responda', 'Digite e aperte Enter. Shift+Enter quebra a linha. As mensagens novas aparecem sozinhas.'],
+    ['Use atalhos', 'Clique em uma resposta rápida (ou digite / e o atalho) para inserir um texto pronto.'],
+    ['Fique de olho na janela', 'Depois de 24h sem o cliente escrever, só é possível falar de novo com um template (campanha).'],
+], $totalNaoLidas ? ' <span class="badge verde">' . nf($totalNaoLidas) . ' não lida(s)</span>' : ''); ?>
 
 <div class="split <?= $tel !== '' ? 'has-chat' : '' ?>">
   <aside class="pane-list">
