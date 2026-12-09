@@ -73,6 +73,32 @@ if (is_post()) {
         redirect('configuracoes.php#webhook');
     }
 
+    if ($op === 'assinar_waba') {
+        $wa = WhatsApp::fromSettings();
+        $waba = (string)setting('wa_waba_id', '');
+        if (!$wa->configured() || $waba === '') {
+            flash('erro', 'Preencha o token e a Identificação da conta (WABA ID) na etapa 1 antes.');
+            redirect('configuracoes.php#webhook');
+        }
+        $antes = $wa->request('GET', $waba . '/subscribed_apps');
+        if (!$antes['ok']) {
+            flash('erro', 'Não consegui consultar a conta do WhatsApp: ' . explain_meta_error((string)$antes['error']['code'], (string)$antes['error']['message'])
+                . ' Confira se o WABA ID está certo e se o token tem acesso a essa conta.');
+            redirect('configuracoes.php#webhook');
+        }
+        $ja = !empty($antes['data']['data']);
+        $res = $wa->request('POST', $waba . '/subscribed_apps');
+        if ($res['ok']) {
+            log_event('info', "Conta do WhatsApp $waba assinada no webhook do app" . ($ja ? ' (já estava assinada)' : ''));
+            flash('sucesso', $ja
+                ? 'A conta do WhatsApp já estava ligada ao webhook; a ligação foi renovada. Mande uma mensagem de teste para o número e veja se chega em Conversas.'
+                : 'Pronto! A conta do WhatsApp foi ligada ao webhook. Mande uma mensagem para o número e ela deve aparecer em Conversas em segundos.');
+        } else {
+            flash('erro', 'A Meta recusou a ligação: ' . explain_meta_error((string)$res['error']['code'], (string)$res['error']['message']));
+        }
+        redirect('configuracoes.php#webhook');
+    }
+
     if ($op === 'nova_chave_cron') {
         setting_set('cron_chave', bin2hex(random_bytes(20)));
         flash('aviso', 'Nova chave do Cron gerada. Se você usa o Cron por URL, atualize o link.');
@@ -170,6 +196,12 @@ page_intro('configuracoes', 'Configurações', 'Conecte o painel ao WhatsApp da 
   <label>URL de retorno</label><?= $copiar($webhookUrl) ?>
   <label>Token de verificação</label><?= $copiar((string)setting('webhook_verify_token', '')) ?>
   <p class="help"><?= $webhookUlt ? 'Última notificação recebida da Meta: ' . e(tempo_relativo($webhookUlt)) . '.' : 'Ainda não recebemos nenhuma notificação da Meta.' ?></p>
+  <div class="next azul" style="margin-top:14px;padding:14px 16px">
+    <div class="nx-t"><strong>As respostas dos clientes não aparecem em Conversas?</strong>
+      <p class="small" style="margin:2px 0 0">Depois de conectar um número novo (ou usar a coexistência com o app WhatsApp Business), a conta do WhatsApp precisa ser ligada ao webhook deste app. Clique no botão para fazer isso automaticamente.</p></div>
+    <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="op" value="assinar_waba">
+      <button class="btn sec sm" type="submit"><?= icon('link', 15) ?> Ligar conta ao webhook</button></form>
+  </div>
   <?php if (!is_https()): ?><div class="alert aviso" style="margin-top:12px"><span class="alert-ico"><?= icon('alert') ?></span><div>Você está acessando sem HTTPS. A Meta exige https: ative o SSL do domínio na Hostinger.</div></div><?php endif; ?>
   <details class="more"><summary><?= icon('chevron', 16) ?> Gerar outro token</summary>
     <form method="post" data-confirm="Gerar um novo token? Você precisará atualizá-lo na Meta." style="margin-top:10px">
