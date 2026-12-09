@@ -37,8 +37,8 @@ if (is_post()) {
         log_event('info', "Campanha #$id \"{$c['nome']}\" iniciada por {$user['usuario']} com $n contatos");
         flash('sucesso', $agendada
             ? "Campanha agendada para " . fmt_dt($c['agendar_para']) . " com $n contatos."
-            : "Envio iniciado para $n contatos. As mensagens saem em lotes a cada minuto pelo Cron.");
-        redirect($self);
+            : "Envio iniciado para $n contatos. O primeiro lote já está saindo; o restante segue automaticamente a cada minuto.");
+        $agendada ? redirect($self) : redirecionar_e_enviar($self);
     }
 
     if ($op === 'pausar' && in_array($c['status'], ['enviando', 'agendada'], true)) {
@@ -50,7 +50,7 @@ if (is_post()) {
     if ($op === 'retomar' && $c['status'] === 'pausada') {
         q("UPDATE campanhas SET status = 'enviando', iniciado_em = COALESCE(iniciado_em, NOW()) WHERE id = ?", [$id]);
         flash('sucesso', 'Envio retomado.');
-        redirect($self);
+        redirecionar_e_enviar($self);
     }
 
     if ($op === 'cancelar' && in_array($c['status'], ['enviando', 'agendada', 'pausada'], true)) {
@@ -69,7 +69,7 @@ if (is_post()) {
             q("UPDATE campanhas SET status = 'enviando', concluido_em = NULL WHERE id = ?", [$id]);
         }
         flash('sucesso', "$n mensagem(ns) com falha voltaram para a fila.");
-        redirect($self);
+        $n > 0 ? redirecionar_e_enviar($self) : redirect($self);
     }
 
     if ($op === 'excluir' && in_array($c['status'], ['rascunho', 'concluida', 'cancelada'], true)) {
@@ -156,7 +156,7 @@ $limite = (int)setting('limite_diario', '250');
 $lote = (int)setting('lote_por_minuto', '30');
 $pendentes = $stats['pendente'] ?? 0;
 
-page_header('Campanha: ' . $c['nome'], 'campanhas', in_array($c['status'], ['enviando'], true) ? '<meta http-equiv="refresh" content="60">' : '');
+page_header('Campanha: ' . $c['nome'], 'campanhas', in_array($c['status'], ['enviando'], true) ? '<meta http-equiv="refresh" content="15">' : '');
 ?>
 <?php
 page_intro('campanhas', $c['nome'], 'Modelo <strong>' . e($c['template_nome']) . '</strong> · ' . ($c['filtro_tag'] ? 'tag ' . e($c['filtro_tag']) : 'todos os contatos aptos') . (!empty($c['excluir_tag']) ? ', exceto ' . e($c['excluir_tag']) : '') . ' · criada ' . e(tempo_relativo($c['criado_em'])),
@@ -224,7 +224,7 @@ $agendadoFuturo = $c['agendar_para'] && strtotime($c['agendar_para']) > time();
     <?php if ($c['status'] === 'enviando' && $pendentes > 0 && $lote > 0): ?>
       · ritmo de até <?= $lote ?>/min<?= $limite > 0 ? ', limitado a ' . number_format($limite, 0, ',', '.') . ' contatos únicos a cada 24h' : '' ?>
     <?php endif; ?>
-    <?php if ($c['status'] === 'enviando'): ?> · página atualiza sozinha a cada minuto<?php endif; ?></p>
+    <?php if ($c['status'] === 'enviando'): ?> · página atualiza sozinha a cada 15 segundos<?php endif; ?></p>
 </div>
 <?php endif; ?>
 

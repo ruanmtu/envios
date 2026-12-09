@@ -27,6 +27,7 @@ require APP_ROOT . '/includes/db.php';
 require APP_ROOT . '/includes/helpers.php';
 require APP_ROOT . '/includes/auth.php';
 require APP_ROOT . '/includes/whatsapp.php';
+require APP_ROOT . '/includes/fila.php';
 require APP_ROOT . '/includes/layout.php';
 
 migrate();
