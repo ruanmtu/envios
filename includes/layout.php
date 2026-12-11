@@ -8,6 +8,7 @@ function icon(string $name, int $size = 18): string
         'painel' => '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
         'contatos' => '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
         'campanhas' => '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+        'planilha' => '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/>',
         'templates' => '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/>',
         'conversas' => '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
         'configuracoes' => '<path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M1 14h6"/><path d="M9 8h6"/><path d="M17 16h6"/>',
@@ -71,6 +72,7 @@ function page_header(string $title, string $active = '', string $extraHead = '')
     $items = [
         ['index.php', 'painel', 'Painel'],
         ['campanhas.php', 'campanhas', 'Campanhas'],
+        ['planilha.php', 'planilha', 'Envio por planilha'],
         ['contatos.php', 'contatos', 'Contatos'],
         ['templates.php', 'templates', 'Templates'],
         ['conversas.php', 'conversas', 'Conversas'],

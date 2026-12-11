@@ -91,6 +91,14 @@ Ao atualizar uma instalação antiga, o banco é ajustado automaticamente no pri
 
 `{nome}` `{primeiro_nome}` `{telefone}` `{campo1}` … `{campo10}`, ou o nome que você der ao campo em Configurações → Campos dos contatos (ex.: `{cargo}`). Valor padrão: `{primeiro_nome|Cliente}`.
 
+
+### Envio por planilha (.xlsx ou .csv)
+
+Menu **Envio por planilha**: envie a planilha, escolha o template e confira o mapeamento.
+O sistema localiza as colunas pelo nome (`WhatsApp`, `Primeiro nome`, `Nome`, `Campo 1 (cargo)`, `Campo 2`, `Campo 3`, `Campo 4`) e ignora as demais.
+Antes de enviar, ele mostra o resumo (válidas, inválidas com motivo, duplicadas, descadastradas) e 3 mensagens de exemplo.
+O envio só começa depois da sua confirmação. O relatório por contato pode ser baixado em Excel na página da campanha. Use `modelo-planilha.xlsx` como base.
+
 ## Limites da Meta
 
 - Contas novas: **250 contatos únicos a cada 24h**. Com a **verificação da empresa** na Meta, o limite sobe para **2.000** e depois aumenta automaticamente (10 mil, 100 mil, ilimitado) se a qualidade se mantiver boa.

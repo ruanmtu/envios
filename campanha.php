@@ -10,6 +10,11 @@ if (!$c) {
     redirect('campanhas.php');
 }
 $cfg = json_decode((string)$c['config'], true) ?: [];
+$ehPlanilha = ($cfg['fonte'] ?? '') === 'planilha';
+/** Para campanhas por planilha: valores da 1ª mensagem (pré-visualização e teste). */
+$primeiraPlanilha = $ehPlanilha
+    ? (q('SELECT nome, telefone, variaveis FROM campanha_mensagens WHERE campanha_id = ? ORDER BY id LIMIT 1', [$id])->fetch() ?: null)
+    : null;
 $self = 'campanha.php?id=' . $id;
 
 // ===================== AÇÕES =====================
@@ -63,7 +68,7 @@ if (is_post()) {
 
     if ($op === 'reenviar_falhas' && in_array($c['status'], ['concluida', 'pausada', 'enviando'], true)) {
         $n = q("UPDATE campanha_mensagens m JOIN contatos ct ON ct.id = m.contato_id
-                SET m.status = 'pendente', m.tentativas = 0, m.erro = NULL, m.erro_codigo = NULL, m.wamid = NULL, m.atualizado_em = NOW()
+                SET m.status = 'pendente', m.tentativas = 0, m.erro = NULL, m.erro_codigo = NULL, m.wamid = NULL, m.falhou_em = NULL, m.atualizado_em = NOW()
                 WHERE m.campanha_id = ? AND m.status = 'falhou' AND ct.optout = 0 AND ct.optin = 1", [$id])->rowCount();
         if ($n > 0) {
             q("UPDATE campanhas SET status = 'enviando', concluido_em = NULL WHERE id = ?", [$id]);
@@ -91,7 +96,8 @@ if (is_post()) {
             redirect($self);
         }
         $contatoTeste = find_contact_by_phone($tel) ?? ['nome' => post('nome') ?: 'Teste', 'telefone' => $tel];
-        $r = $wa->sendTemplate($tel, $c['template_nome'], $c['template_idioma'], build_components($cfg, $contatoTeste));
+        $valoresTeste = $primeiraPlanilha ? (json_decode((string)$primeiraPlanilha['variaveis'], true) ?: null) : null;
+        $r = $wa->sendTemplate($tel, $c['template_nome'], $c['template_idioma'], build_components($cfg, $contatoTeste, $valoresTeste));
         if ($r['ok']) {
             flash('sucesso', 'Mensagem de teste enviada para ' . format_phone($tel) . '. Confira no WhatsApp.');
         } else {
@@ -106,10 +112,23 @@ if (is_post()) {
 
 // ===================== EXPORTAR =====================
 if (get('exportar')) {
-    $rows = q('SELECT ct.nome, m.telefone, m.status, m.enviado_em, m.atualizado_em, m.erro_codigo, m.erro
+    $rows = q('SELECT COALESCE(m.nome, ct.nome) AS nome, m.telefone, m.status, m.enviado_em, m.entregue_em, m.lido_em, m.falhou_em, m.erro_codigo, m.erro
                FROM campanha_mensagens m LEFT JOIN contatos ct ON ct.id = m.contato_id
-               WHERE m.campanha_id = ? ORDER BY m.id', [$id]);
-    csv_download('campanha-' . $id . '.csv', ['nome', 'telefone', 'status', 'enviado_em', 'atualizado_em', 'erro_codigo', 'erro'], $rows);
+               WHERE m.campanha_id = ? ORDER BY m.id', [$id])->fetchAll();
+    $linhas = array_map(fn($r) => [
+        $r['nome'] ?? '',
+        '+' . $r['telefone'],
+        status_label($r['status'])[0],
+        $r['enviado_em'] ? fmt_dt($r['enviado_em']) : '',
+        $r['entregue_em'] ? fmt_dt($r['entregue_em']) : '',
+        $r['lido_em'] ? fmt_dt($r['lido_em']) : '',
+        $r['falhou_em'] ? fmt_dt($r['falhou_em']) : '',
+        (string)($r['erro_codigo'] ?? ''),
+        $r['erro'] ? ($r['erro_codigo'] ? explain_meta_error((string)$r['erro_codigo'], (string)$r['erro']) : (string)$r['erro']) : '',
+    ], $rows);
+    $base = preg_replace('/[^A-Za-z0-9_-]+/', '-', strtolower(strip_accents($c['nome']))) ?: 'campanha';
+    xlsx_download('relatorio-' . trim($base, '-') . '.xlsx',
+        ['Nome', 'WhatsApp', 'Status', 'Enviado em', 'Entregue em', 'Lido em', 'Falhou em', 'Código do erro', 'Motivo do erro'], $linhas);
 }
 
 // ===================== DADOS =====================
@@ -125,6 +144,11 @@ $progresso = $total > 0 ? (int)round($feitas / $total * 100) : 0;
 [$from, $p] = eligible_sql($c['filtro_tag'], $c['excluir_tag'] ?? null);
 $elegiveis = $c['status'] === 'rascunho' ? (int)q("SELECT COUNT(*) $from", $p)->fetchColumn() : $total;
 $amostra = q("SELECT * $from ORDER BY id LIMIT 1", $p)->fetch() ?: ['nome' => 'Maria Silva', 'telefone' => '5585999998888'];
+$valoresAmostra = null;
+if ($primeiraPlanilha) {
+    $amostra = ['nome' => (string)$primeiraPlanilha['nome'], 'telefone' => (string)$primeiraPlanilha['telefone']];
+    $valoresAmostra = json_decode((string)$primeiraPlanilha['variaveis'], true) ?: null;
+}
 
 $tpl = q('SELECT * FROM templates WHERE nome = ? AND idioma = ?', [$c['template_nome'], $c['template_idioma']])->fetch();
 $fields = $tpl ? template_fields(json_decode((string)$tpl['componentes'], true) ?: []) : null;
@@ -140,7 +164,7 @@ if ($filtroStatus !== '') {
 }
 $totalLista = (int)q("SELECT COUNT(*) FROM campanha_mensagens m $w", $wp)->fetchColumn();
 $off = ($pg - 1) * $per;
-$msgs = q("SELECT m.*, ct.nome FROM campanha_mensagens m LEFT JOIN contatos ct ON ct.id = m.contato_id $w ORDER BY m.id LIMIT $per OFFSET $off", $wp)->fetchAll();
+$msgs = q("SELECT m.*, COALESCE(m.nome, ct.nome) AS nome FROM campanha_mensagens m LEFT JOIN contatos ct ON ct.id = m.contato_id $w ORDER BY m.id LIMIT $per OFFSET $off", $wp)->fetchAll();
 
 $respostas = 0;
 if ($c['iniciado_em']) {
@@ -160,8 +184,8 @@ page_header('Campanha: ' . $c['nome'], 'campanhas', in_array($c['status'], ['env
 <div class="head">
   <h1><?= e($c['nome']) ?> <?= badge($c['status']) ?></h1>
   <div class="actions" style="margin:0">
-    <a class="btn sec" href="campanhas.php?acao=nova&duplicar=<?= $id ?>"><?= icon('copy', 16) ?> Duplicar</a>
-    <?php if ($c['status'] !== 'rascunho'): ?><a class="btn sec" href="<?= e($self) ?>&exportar=1"><?= icon('download', 16) ?> Relatório</a><?php endif; ?>
+    <?php if (!$ehPlanilha): ?><a class="btn sec" href="campanhas.php?acao=nova&duplicar=<?= $id ?>"><?= icon('copy', 16) ?> Duplicar</a><?php endif; ?>
+    <?php if ($c['status'] !== 'rascunho'): ?><a class="btn sec" href="<?= e($self) ?>&exportar=1"><?= icon('download', 16) ?> Relatório (Excel)</a><?php endif; ?>
     <a class="btn ghost" href="campanhas.php">← Campanhas</a>
   </div>
 </div>
@@ -203,13 +227,17 @@ page_header('Campanha: ' . $c['nome'], 'campanhas', in_array($c['status'], ['env
     <h2>Pré-visualização</h2>
     <p class="small muted">Exemplo com o contato: <?= e($amostra['nome'] ?: format_phone($amostra['telefone'])) ?></p>
     <?php if ($fields): ?>
-      <div class="wa-bg"><div class="preview"><?= e(preview_message($fields, $cfg, $amostra)) ?></div></div>
+      <div class="wa-bg"><div class="preview"><?= wa_format_html(preview_message($fields, $cfg, $amostra, $valoresAmostra)) ?></div></div>
     <?php else: ?>
       <p class="muted">Template não encontrado localmente (sincronize os templates).</p>
     <?php endif; ?>
     <dl class="kv small" style="margin-top:14px">
       <dt>Template</dt><dd><?= e($c['template_nome']) ?> (<?= e($c['template_idioma']) ?>)</dd>
+      <?php if ($ehPlanilha): ?>
+      <dt>Público</dt><dd>Planilha <?= e($cfg['arquivo'] ?? '') ?></dd>
+      <?php else: ?>
       <dt>Público</dt><dd><?= $c['filtro_tag'] ? 'Tag: ' . e($c['filtro_tag']) : 'Todos os contatos aptos' ?><?= !empty($c['excluir_tag']) ? ', exceto tag ' . e($c['excluir_tag']) : '' ?></dd>
+      <?php endif; ?>
       <?php if ($c['agendar_para']): ?><dt>Agendada para</dt><dd><?= e(fmt_dt($c['agendar_para'])) ?></dd><?php endif; ?>
       <dt>Criada em</dt><dd><?= e(fmt_dt($c['criado_em'])) ?></dd>
       <?php if ($c['iniciado_em']): ?><dt>Iniciada em</dt><dd><?= e(fmt_dt($c['iniciado_em'])) ?></dd><?php endif; ?>
@@ -284,13 +312,15 @@ page_header('Campanha: ' . $c['nome'], 'campanhas', in_array($c['status'], ['env
     </form>
   </div>
   <div class="table-wrap"><table>
-    <tr><th>Contato</th><th>Status</th><th>Enviada em</th><th>Detalhe</th></tr>
+    <tr><th>Contato</th><th>Status</th><th>Enviada</th><th>Entregue</th><th>Lida</th><th>Detalhe</th></tr>
     <?php foreach ($msgs as $m): ?>
       <tr>
         <td><a href="conversas.php?tel=<?= e($m['telefone']) ?>" style="color:inherit"><?= e($m['nome'] ?: '—') ?></a><div class="small muted"><?= e(format_phone($m['telefone'])) ?></div></td>
         <td><?= badge($m['status']) ?></td>
         <td class="nowrap small"><?= e(fmt_dt($m['enviado_em'])) ?></td>
-        <td class="small"><?= $m['erro'] ? e(($m['erro_codigo'] ? '[' . $m['erro_codigo'] . '] ' : '') . $m['erro']) : '' ?></td>
+        <td class="nowrap small"><?= e(fmt_dt($m['entregue_em'] ?? null)) ?></td>
+        <td class="nowrap small"><?= e(fmt_dt($m['lido_em'] ?? null)) ?></td>
+        <td class="small"><?= $m['erro'] ? e(($m['erro_codigo'] ? '[' . $m['erro_codigo'] . '] ' . explain_meta_error((string)$m['erro_codigo'], '') . ' ' : '') . $m['erro']) : '' ?></td>
       </tr>
     <?php endforeach; ?>
   </table></div>

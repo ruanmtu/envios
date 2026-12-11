@@ -43,7 +43,7 @@ function setting_set(string $key, ?string $value): void
 }
 
 /** Versão atual da estrutura do banco. Aumente ao incluir uma nova migração abaixo. */
-const DB_VERSAO = 3;
+const DB_VERSAO = 4;
 
 /**
  * Aplica alterações de banco pendentes (para quem já tinha o sistema instalado).
@@ -74,6 +74,13 @@ function migrate(): void
             "ALTER TABLE contatos ADD COLUMN campo8 VARCHAR(255) NULL AFTER campo7",
             "ALTER TABLE contatos ADD COLUMN campo9 VARCHAR(255) NULL AFTER campo8",
             "ALTER TABLE contatos ADD COLUMN campo10 VARCHAR(255) NULL AFTER campo9",
+        ],
+        4 => [
+            "ALTER TABLE campanha_mensagens ADD COLUMN nome VARCHAR(150) NULL AFTER telefone",
+            "ALTER TABLE campanha_mensagens ADD COLUMN variaveis TEXT NULL AFTER nome",
+            "ALTER TABLE campanha_mensagens ADD COLUMN entregue_em DATETIME NULL AFTER enviado_em",
+            "ALTER TABLE campanha_mensagens ADD COLUMN lido_em DATETIME NULL AFTER entregue_em",
+            "ALTER TABLE campanha_mensagens ADD COLUMN falhou_em DATETIME NULL AFTER lido_em",
         ],
     ];
     foreach ($migracoes as $v => $sqls) {

@@ -196,8 +196,20 @@ function make_text_param(string $name, string $value): array
     return $p;
 }
 
+/**
+ * Valor de uma variável: usa o valor pronto da planilha (chaves "h:nome", "b:1", "btn:0")
+ * quando existir; senão, monta a partir do texto configurado e dos dados do contato.
+ */
+function param_value(string $key, string $tpl, array $contato, ?array $valores): string
+{
+    if ($valores !== null && array_key_exists($key, $valores)) {
+        return (string)$valores[$key];
+    }
+    return render_placeholders($tpl, $contato);
+}
+
 /** Monta o array "components" da API para um contato, a partir da configuração da campanha. */
-function build_components(array $cfg, array $contato): array
+function build_components(array $cfg, array $contato, ?array $valores = null): array
 {
     $out = [];
     $h = $cfg['header'] ?? null;
@@ -205,7 +217,7 @@ function build_components(array $cfg, array $contato): array
         if ($h['type'] === 'text') {
             $params = [];
             foreach ($h['params'] as $p) {
-                $params[] = make_text_param((string)$p['name'], render_placeholders((string)$p['value'], $contato));
+                $params[] = make_text_param((string)$p['name'], param_value('h:' . $p['name'], (string)$p['value'], $contato, $valores));
             }
             $out[] = ['type' => 'header', 'parameters' => $params];
         } else {
@@ -219,7 +231,7 @@ function build_components(array $cfg, array $contato): array
     if (!empty($cfg['body'])) {
         $params = [];
         foreach ($cfg['body'] as $p) {
-            $params[] = make_text_param((string)$p['name'], render_placeholders((string)$p['value'], $contato));
+            $params[] = make_text_param((string)$p['name'], param_value('b:' . $p['name'], (string)$p['value'], $contato, $valores));
         }
         $out[] = ['type' => 'body', 'parameters' => $params];
     }
@@ -228,22 +240,22 @@ function build_components(array $cfg, array $contato): array
             'type' => 'button',
             'sub_type' => 'url',
             'index' => (string)$b['index'],
-            'parameters' => [['type' => 'text', 'text' => clean_param(render_placeholders((string)$b['value'], $contato))]],
+            'parameters' => [['type' => 'text', 'text' => clean_param(param_value('btn:' . $b['index'], (string)$b['value'], $contato, $valores))]],
         ];
     }
     return $out;
 }
 
 /** Texto aproximado de como a mensagem chegará ao contato (pré-visualização). */
-function preview_message(array $fields, array $cfg, array $contato): string
+function preview_message(array $fields, array $cfg, array $contato, ?array $valores = null): string
 {
     $map = [];
     foreach (($cfg['body'] ?? []) as $p) {
-        $map['body'][$p['name']] = clean_param(render_placeholders((string)$p['value'], $contato));
+        $map['body'][$p['name']] = clean_param(param_value('b:' . $p['name'], (string)$p['value'], $contato, $valores));
     }
     if (($cfg['header']['type'] ?? '') === 'text') {
         foreach ($cfg['header']['params'] as $p) {
-            $map['header'][$p['name']] = clean_param(render_placeholders((string)$p['value'], $contato));
+            $map['header'][$p['name']] = clean_param(param_value('h:' . $p['name'], (string)$p['value'], $contato, $valores));
         }
     }
     $fill = function (string $text, array $vals): string {

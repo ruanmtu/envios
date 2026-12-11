@@ -657,3 +657,8 @@ a.step:hover{border-color:var(--primary);color:var(--text)}
 .campos-grid{display:grid;gap:4px 16px;grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
 .var-tag{display:inline-block;font-weight:500;font-size:11px;color:var(--primary-700);background:var(--primary-50);border-radius:6px;padding:1px 6px;margin-left:4px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .vars-hint button small{opacity:.65;font-weight:500;margin-left:3px}
+
+/* ===== Envio por planilha ===== */
+.exemplos{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+.exemplos .preview{max-width:none}
+.preview strong{font-weight:700}

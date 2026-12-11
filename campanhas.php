@@ -337,7 +337,7 @@ $rows = q("SELECT c.*,
 
 page_header('Campanhas', 'campanhas');
 ?>
-<div class="head"><h1>Campanhas</h1><a class="btn" href="campanhas.php?acao=nova"><?= icon('plus', 16) ?> Nova campanha</a></div>
+<div class="head"><h1>Campanhas</h1><div class="actions" style="margin:0"><a class="btn sec" href="planilha.php"><?= icon('planilha', 16) ?> Enviar por planilha</a><a class="btn" href="campanhas.php?acao=nova"><?= icon('plus', 16) ?> Nova campanha</a></div></div>
 
 <nav class="tabs">
   <a class="<?= $fStatus === '' ? 'on' : '' ?>" href="campanhas.php<?= $busca !== '' ? '?q=' . e(urlencode($busca)) : '' ?>">Todas<span class="n"><?= nf(array_sum($porStatus)) ?></span></a>

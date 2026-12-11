@@ -63,13 +63,20 @@ foreach (($payload['entry'] ?? []) as $entry) {
                     $err = $s['errors'][0] ?? [];
                     $code = (string)($err['code'] ?? '');
                     $msg = (string)($err['error_data']['details'] ?? ($err['message'] ?? ($err['title'] ?? 'Falha na entrega')));
-                    q("UPDATE campanha_mensagens SET status = 'falhou', erro_codigo = ?, erro = ?, atualizado_em = NOW() WHERE id = ?",
+                    q("UPDATE campanha_mensagens SET status = 'falhou', erro_codigo = ?, erro = ?, falhou_em = NOW(), atualizado_em = NOW() WHERE id = ?",
                         [$code, mb_substr($msg, 0, 480), $m['id']]);
                     if ($code === '131050') {
                         apply_optout((int)$m['contato_id']);
                     }
                 } elseif ((STATUS_RANK[$novo] ?? 0) > (STATUS_RANK[$m['status']] ?? 99)) {
                     q('UPDATE campanha_mensagens SET status = ?, atualizado_em = NOW() WHERE id = ?', [$novo, $m['id']]);
+                }
+                $quando = isset($s['timestamp']) ? date('Y-m-d H:i:s', (int)$s['timestamp']) : date('Y-m-d H:i:s');
+                if ($novo === 'entregue' || $novo === 'lida') {
+                    q('UPDATE campanha_mensagens SET entregue_em = COALESCE(entregue_em, ?) WHERE id = ?', [$quando, $m['id']]);
+                }
+                if ($novo === 'lida') {
+                    q('UPDATE campanha_mensagens SET lido_em = COALESCE(lido_em, ?) WHERE id = ?', [$quando, $m['id']]);
                 }
             }
             q('UPDATE conversas SET status = ? WHERE wamid = ?', [$novo, $wamid]);

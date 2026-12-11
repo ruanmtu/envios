@@ -66,7 +66,7 @@ function run_queue(): void
     }
     $qtd = (int)min($lote, $disponivel);
 
-    $rows = q("SELECT m.id, m.campanha_id, m.contato_id, m.telefone, m.tentativas,
+    $rows = q("SELECT m.id, m.campanha_id, m.contato_id, m.telefone, m.tentativas, m.variaveis,
                       ct.id AS cid, ct.nome, ct.campo1, ct.campo2, ct.campo3, ct.campo4, ct.campo5, ct.campo6, ct.campo7, ct.campo8, ct.campo9, ct.campo10, ct.optin, ct.optout
                FROM campanha_mensagens m
                JOIN campanhas k ON k.id = m.campanha_id
@@ -113,7 +113,8 @@ function run_queue(): void
             $contato[$k] = $r[$k];
         }
 
-        $res = $wa->sendTemplate($r['telefone'], $camp['nome'], $camp['idioma'], build_components($camp['cfg'], $contato));
+        $valores = $r['variaveis'] ? (json_decode((string)$r['variaveis'], true) ?: null) : null;
+        $res = $wa->sendTemplate($r['telefone'], $camp['nome'], $camp['idioma'], build_components($camp['cfg'], $contato, $valores));
 
         if ($res['ok']) {
             $wamid = $res['data']['messages'][0]['id'] ?? null;
