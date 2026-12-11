@@ -91,7 +91,7 @@ if (!$jaInstalado && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 'optout_resposta' => 'Pronto! Você não receberá mais nossas mensagens promocionais. Se mudar de ideia, é só nos chamar.',
                 'cron_chave' => bin2hex(random_bytes(20)),
                 'webhook_verify_token' => bin2hex(random_bytes(16)),
-                'db_versao' => '2',
+                'db_versao' => '3',
             ];
             $st = $pdo->prepare('INSERT IGNORE INTO configuracoes (chave, valor) VALUES (?, ?)');
             foreach ($defaults as $k => $val) {

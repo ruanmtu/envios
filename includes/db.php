@@ -43,7 +43,7 @@ function setting_set(string $key, ?string $value): void
 }
 
 /** Versão atual da estrutura do banco. Aumente ao incluir uma nova migração abaixo. */
-const DB_VERSAO = 2;
+const DB_VERSAO = 3;
 
 /**
  * Aplica alterações de banco pendentes (para quem já tinha o sistema instalado).
@@ -65,6 +65,15 @@ function migrate(): void
                texto TEXT NOT NULL,
                criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
              ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+        ],
+        3 => [
+            "ALTER TABLE contatos ADD COLUMN campo4 VARCHAR(255) NULL AFTER campo3",
+            "ALTER TABLE contatos ADD COLUMN campo5 VARCHAR(255) NULL AFTER campo4",
+            "ALTER TABLE contatos ADD COLUMN campo6 VARCHAR(255) NULL AFTER campo5",
+            "ALTER TABLE contatos ADD COLUMN campo7 VARCHAR(255) NULL AFTER campo6",
+            "ALTER TABLE contatos ADD COLUMN campo8 VARCHAR(255) NULL AFTER campo7",
+            "ALTER TABLE contatos ADD COLUMN campo9 VARCHAR(255) NULL AFTER campo8",
+            "ALTER TABLE contatos ADD COLUMN campo10 VARCHAR(255) NULL AFTER campo9",
         ],
     ];
     foreach ($migracoes as $v => $sqls) {

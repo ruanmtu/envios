@@ -89,7 +89,7 @@ Ao atualizar uma instalação antiga, o banco é ajustado automaticamente no pri
 
 ### Variáveis disponíveis nas campanhas
 
-`{nome}` `{primeiro_nome}` `{telefone}` `{campo1}` `{campo2}` `{campo3}`. Valor padrão: `{primeiro_nome|Cliente}`.
+`{nome}` `{primeiro_nome}` `{telefone}` `{campo1}` … `{campo10}`, ou o nome que você der ao campo em Configurações → Campos dos contatos (ex.: `{cargo}`). Valor padrão: `{primeiro_nome|Cliente}`.
 
 ## Limites da Meta
 

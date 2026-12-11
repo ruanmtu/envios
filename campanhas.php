@@ -134,7 +134,15 @@ if ($acao === 'nova') {
     $tags = all_tags();
     [$fromAll, $pAll] = eligible_sql(null);
     $totalAptos = (int)q("SELECT COUNT(*) $fromAll", $pAll)->fetchColumn();
-    $amostra = q("SELECT nome, telefone, campo1, campo2, campo3 $fromAll ORDER BY id LIMIT 1", $pAll)->fetch() ?: ['nome' => 'Maria Silva', 'telefone' => '5585999998888', 'campo1' => '', 'campo2' => '', 'campo3' => ''];
+    $amostra = q('SELECT nome, telefone, ' . implode(', ', campo_keys()) . " $fromAll ORDER BY id LIMIT 1", $pAll)->fetch()
+        ?: array_merge(['nome' => 'Maria Silva', 'telefone' => '5585999998888'], array_fill_keys(campo_keys(), ''));
+    // apelidos dos campos com nome (ex.: {cargo}) para a pré-visualização
+    $aliasJs = [];
+    for ($i = 1; $i <= CAMPOS_TOTAL; $i++) {
+        if ($sl = campo_slug($i)) {
+            $aliasJs[$sl] = 'campo' . $i;
+        }
+    }
     page_header('Nova campanha', 'campanhas');
     ?>
     <div class="head"><h1><?= $orig ? 'Duplicar campanha' : 'Nova campanha' ?></h1><a class="btn sec" href="campanhas.php">← Voltar</a></div>
@@ -189,8 +197,8 @@ if ($acao === 'nova') {
       <div class="section-title" style="margin-top:26px"><span class="num">3</span><h2>Variáveis</h2></div>
       <p class="help" style="margin-top:0">Use texto fixo e/ou os dados do contato. Clique para inserir no campo selecionado:</p>
       <div class="vars-hint">
-        <?php foreach (['{primeiro_nome|Cliente}', '{nome}', '{primeiro_nome}', '{telefone}', '{campo1}', '{campo2}', '{campo3}'] as $v): ?>
-          <button type="button" data-var="<?= e($v) ?>"><?= e($v) ?></button>
+        <?php foreach (['{primeiro_nome|Cliente}' => 'Primeiro nome', '{nome}' => 'Nome completo', '{telefone}' => 'Telefone'] + campo_variaveis() as $v => $lbl): ?>
+          <button type="button" data-var="<?= e($v) ?>" title="<?= e($lbl) ?>"><?= e($v) ?><?php if (!in_array($lbl, ['Primeiro nome', 'Nome completo', 'Telefone'], true) && !preg_match('/^Campo \d+$/', $lbl)): ?> <small><?= e($lbl) ?></small><?php endif; ?></button>
         <?php endforeach; ?>
       </div>
 
@@ -239,7 +247,10 @@ if ($acao === 'nova') {
       var F = <?= json_encode(['header_text' => $f['header_text'], 'header_type' => $f['header']['type'] ?? null, 'body_text' => $f['body_text'], 'footer_text' => $f['footer_text'], 'buttons' => $f['button_labels']], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
       var C = <?= json_encode($amostra, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
       var nome = (C.nome || '').trim();
-      var V = { nome: nome, primeiro_nome: nome ? nome.split(/\s+/)[0] : '', telefone: C.telefone || '', campo1: C.campo1 || '', campo2: C.campo2 || '', campo3: C.campo3 || '' };
+      var V = { nome: nome, primeiro_nome: nome ? nome.split(/\s+/)[0] : '', telefone: C.telefone || '' };
+      for (var ci = 1; ci <= <?= CAMPOS_TOTAL ?>; ci++) { V['campo' + ci] = C['campo' + ci] || ''; }
+      var A = <?= json_encode((object)$aliasJs, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+      Object.keys(A).forEach(function (k) { V[k] = V[A[k]] || ''; });
       function ph(t) {
         return t.replace(/\{(\w+)(?:\|([^}]*))?\}/g, function (m, k, d) { k = k.toLowerCase(); if (!(k in V)) return m; var v = (V[k] || '').trim(); return v !== '' ? v : (d || ''); }).replace(/[\t\r\n]+/g, ' ').trim() || '-';
       }

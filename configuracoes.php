@@ -57,6 +57,14 @@ if (is_post()) {
         redirect('configuracoes.php');
     }
 
+    if ($op === 'campos') {
+        for ($i = 1; $i <= CAMPOS_TOTAL; $i++) {
+            setting_set('campo_rotulo_' . $i, mb_substr(trim(post('rotulo_' . $i)), 0, 40));
+        }
+        flash('sucesso', 'Nomes dos campos salvos. Eles já aparecem no cadastro de contatos, na importação e nas campanhas.');
+        redirect('configuracoes.php#campos');
+    }
+
     if ($op === 'envio') {
         setting_set('limite_diario', (string)max(0, (int)post('limite_diario')));
         setting_set('lote_por_minuto', (string)max(1, min(500, (int)post('lote_por_minuto'))));
@@ -187,8 +195,27 @@ page_header('Configurações', 'configuracoes');
   </form>
 </div>
 
+<div class="card" id="campos">
+  <div class="section-title"><span class="num">5</span><h2>Campos dos contatos</h2></div>
+  <p class="small muted">Cada contato tem <?= CAMPOS_TOTAL ?> campos livres para usar como variáveis nas campanhas. Dê um nome para os que você usa:
+    ele aparece no cadastro, vira o título da coluna na importação/exportação e ganha uma variável própria (ex.: "Cargo" → <code>{cargo}</code>).
+    As variáveis padrão (<code>{campo1}</code> … <code>{campo<?= CAMPOS_TOTAL ?>}</code>) continuam funcionando.</p>
+  <form method="post">
+    <?= csrf_field() ?><input type="hidden" name="op" value="campos">
+    <div class="campos-grid">
+      <?php for ($i = 1; $i <= CAMPOS_TOTAL; $i++): $sl = campo_slug($i); ?>
+        <div>
+          <label>Campo <?= $i ?> <span class="var-tag"><?= e('{' . ($sl ?? 'campo' . $i) . '}') ?></span></label>
+          <input type="text" name="rotulo_<?= $i ?>" maxlength="40" value="<?= e(setting('campo_rotulo_' . $i, '')) ?>" placeholder="<?= e(['Ex.: Cargo', 'Ex.: Modalidade', 'Ex.: Material', 'Ex.: Grupo', 'Ex.: Link do grupo', 'Ex.: Cidade', 'Ex.: Cupom', 'Ex.: Vencimento', 'Ex.: Valor', 'Ex.: Observação'][$i - 1] ?? '') ?>">
+        </div>
+      <?php endfor; ?>
+    </div>
+    <div class="actions"><button class="btn" type="submit">Salvar nomes</button></div>
+  </form>
+</div>
+
 <div class="card">
-  <div class="section-title"><span class="num">5</span><h2>Teste rápido</h2></div>
+  <div class="section-title"><span class="num">6</span><h2>Teste rápido</h2></div>
   <p class="small muted">Envia o template padrão <code>hello_world</code> da Meta. Com o número de teste da Meta, o destino precisa estar cadastrado na lista de destinatários do app.</p>
   <form method="post" class="toolbar">
     <?= csrf_field() ?><input type="hidden" name="op" value="teste_hello">

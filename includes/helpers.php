@@ -179,9 +179,50 @@ function fmt_dt(?string $dt): string
     return $t ? date('d/m/Y H:i', $t) : '—';
 }
 
+// ---------- Campos extras dos contatos ----------
+const CAMPOS_TOTAL = 10;
+
+/** ['campo1', ..., 'campo10'] */
+function campo_keys(): array
+{
+    return array_map(fn($i) => 'campo' . $i, range(1, CAMPOS_TOTAL));
+}
+
+/** Nome dado ao campo em Configurações (ex.: "Cargo"), ou "Campo N". */
+function campo_label(int $i): string
+{
+    $l = trim((string)setting('campo_rotulo_' . $i, ''));
+    return $l !== '' ? $l : 'Campo ' . $i;
+}
+
+/** Apelido da variável a partir do nome (ex.: "Modalidade de concorrência" → "modalidade_de_concorrencia"). */
+function campo_slug(int $i): ?string
+{
+    $l = trim((string)setting('campo_rotulo_' . $i, ''));
+    if ($l === '') {
+        return null;
+    }
+    $s = strtolower(strip_accents($l));
+    $s = trim(preg_replace('/[^a-z0-9]+/', '_', $s) ?? '', '_');
+    $reservados = array_merge(['nome', 'primeiro_nome', 'telefone'], campo_keys());
+    return ($s === '' || in_array($s, $reservados, true)) ? null : $s;
+}
+
+/** Variáveis disponíveis para as mensagens: ['{campo1}' => 'Cargo', ...] (com apelidos). */
+function campo_variaveis(): array
+{
+    $out = [];
+    for ($i = 1; $i <= CAMPOS_TOTAL; $i++) {
+        $slug = campo_slug($i);
+        $out['{' . ($slug ?? 'campo' . $i) . '}'] = campo_label($i);
+    }
+    return $out;
+}
+
 // ---------- Variáveis nas mensagens ----------
 /**
- * Substitui {nome}, {primeiro_nome}, {telefone}, {campo1}, {campo2}, {campo3}.
+ * Substitui {nome}, {primeiro_nome}, {telefone}, {campo1} … {campo10}
+ * e os apelidos dos campos com nome (ex.: {cargo}).
  * Aceita valor padrão: {primeiro_nome|Cliente}
  */
 function render_placeholders(string $tpl, array $contato): string
@@ -191,10 +232,14 @@ function render_placeholders(string $tpl, array $contato): string
         'nome' => $nome,
         'primeiro_nome' => $nome !== '' ? explode(' ', $nome)[0] : '',
         'telefone' => (string)($contato['telefone'] ?? ''),
-        'campo1' => (string)($contato['campo1'] ?? ''),
-        'campo2' => (string)($contato['campo2'] ?? ''),
-        'campo3' => (string)($contato['campo3'] ?? ''),
     ];
+    for ($i = 1; $i <= CAMPOS_TOTAL; $i++) {
+        $val = (string)($contato['campo' . $i] ?? '');
+        $vars['campo' . $i] = $val;
+        if ($slug = campo_slug($i)) {
+            $vars[$slug] = $val;
+        }
+    }
     $out = preg_replace_callback('/\{(\w+)(?:\|([^}]*))?\}/u', function (array $m) use ($vars): string {
         $k = mb_strtolower($m[1]);
         if (!array_key_exists($k, $vars)) {

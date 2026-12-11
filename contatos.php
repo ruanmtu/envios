@@ -15,9 +15,12 @@ if (is_post()) {
         $nome = mb_substr(post('nome'), 0, 150);
         $tel = normalize_phone(post('telefone'));
         $tags = normalize_tags(post('tags'));
-        $c1 = mb_substr(post('campo1'), 0, 255);
-        $c2 = mb_substr(post('campo2'), 0, 255);
-        $c3 = mb_substr(post('campo3'), 0, 255);
+        $campos = [];
+        foreach (campo_keys() as $k) {
+            $v = mb_substr(post($k), 0, 255);
+            $campos[$k] = $v !== '' ? $v : null;
+        }
+        $setCampos = implode(', ', array_map(fn($k) => "$k=?", campo_keys()));
         $optin = isset($_POST['optin']) ? 1 : 0;
         $origem = mb_substr(post('optin_origem'), 0, 150);
         $optout = isset($_POST['optout']) ? 1 : 0;
@@ -42,19 +45,25 @@ if (is_post()) {
             if (!$old) {
                 redirect('contatos.php');
             }
-            q('UPDATE contatos SET nome=?, telefone=?, tags=?, campo1=?, campo2=?, campo3=?, notas=?, optin=?, optin_origem=?, optin_em=?, optout=?, optout_em=? WHERE id=?', [
-                $nome, $tel, $tags, $c1, $c2, $c3, trim($notas) ?: null,
-                $optin, $origem ?: null, $optin ? ($old['optin'] ? $old['optin_em'] : $now) : null,
-                $optout, $optout ? ($old['optout'] ? $old['optout_em'] : $now) : null,
-                $id,
+            q("UPDATE contatos SET nome=?, telefone=?, tags=?, $setCampos, notas=?, optin=?, optin_origem=?, optin_em=?, optout=?, optout_em=? WHERE id=?", [
+                $nome, $tel, $tags, ...array_values($campos),
+                ...[
+                    trim($notas) ?: null,
+                    $optin, $origem ?: null, $optin ? ($old['optin'] ? $old['optin_em'] : $now) : null,
+                    $optout, $optout ? ($old['optout'] ? $old['optout_em'] : $now) : null,
+                    $id,
+                ],
             ]);
             if ($optout && !$old['optout']) {
                 apply_optout($id);
             }
         } else {
-            q('INSERT INTO contatos (nome, telefone, tags, campo1, campo2, campo3, notas, optin, optin_origem, optin_em, optout, optout_em, criado_em)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,NOW())', [
-                $nome, $tel, $tags, $c1, $c2, $c3, trim($notas) ?: null, $optin, $origem ?: null, $optin ? $now : null, $optout, $optout ? $now : null,
+            $colsCampos = implode(', ', campo_keys());
+            $qs = implode(',', array_fill(0, CAMPOS_TOTAL, '?'));
+            q("INSERT INTO contatos (nome, telefone, tags, $colsCampos, notas, optin, optin_origem, optin_em, optout, optout_em, criado_em)
+               VALUES (?,?,?,$qs,?,?,?,?,?,?,NOW())", [
+                $nome, $tel, $tags, ...array_values($campos),
+                ...[trim($notas) ?: null, $optin, $origem ?: null, $optin ? $now : null, $optout, $optout ? $now : null],
             ]);
         }
         flash('sucesso', 'Contato salvo.');
@@ -146,12 +155,23 @@ if (is_post()) {
             'nome' => ['nome', 'name', 'cliente', 'nome completo'],
             'telefone' => ['telefone', 'celular', 'whatsapp', 'fone', 'phone', 'numero', 'número', 'tel'],
             'tags' => ['tags', 'tag', 'grupo', 'grupos', 'etiqueta', 'etiquetas'],
-            'campo1' => ['campo1', 'campo 1'],
-            'campo2' => ['campo2', 'campo 2'],
-            'campo3' => ['campo3', 'campo 3'],
         ];
+        for ($ci = 1; $ci <= CAMPOS_TOTAL; $ci++) {
+            $als = ['campo' . $ci, 'campo ' . $ci];
+            if (setting('campo_rotulo_' . $ci)) {
+                $als[] = mb_strtolower(campo_label($ci));
+                $als[] = strtolower(strip_accents(campo_label($ci)));
+                if ($sl = campo_slug($ci)) {
+                    $als[] = $sl;
+                }
+            }
+            $aliases['campo' . $ci] = array_values(array_unique($als));
+        }
         $hdr = array_map(fn($h) => mb_strtolower(trim((string)$h)), str_getcsv($first, $delim, '"', ''));
-        $map = ['nome' => 0, 'telefone' => 1, 'tags' => 2, 'campo1' => 3, 'campo2' => 4, 'campo3' => 5];
+        $map = ['nome' => 0, 'telefone' => 1, 'tags' => 2];
+        foreach (campo_keys() as $ci => $k) {
+            $map[$k] = 3 + $ci;
+        }
         $start = 0;
         $isHeader = false;
         foreach ($hdr as $h) {
@@ -182,8 +202,11 @@ if (is_post()) {
         $novos = $atualizados = $invalidos = $descadastrados = 0;
         $listaInvalidos = [];
         $sel = db()->prepare('SELECT * FROM contatos WHERE telefone = ?');
-        $ins = db()->prepare('INSERT INTO contatos (nome, telefone, tags, campo1, campo2, campo3, optin, optin_origem, optin_em, criado_em) VALUES (?,?,?,?,?,?,1,?,NOW(),NOW())');
-        $upd = db()->prepare('UPDATE contatos SET nome=?, tags=?, campo1=?, campo2=?, campo3=?, optin=?, optin_origem=?, optin_em=? WHERE id=?');
+        $colsCampos = implode(', ', campo_keys());
+        $qs = implode(',', array_fill(0, CAMPOS_TOTAL, '?'));
+        $setCampos = implode(', ', array_map(fn($k) => "$k=?", campo_keys()));
+        $ins = db()->prepare("INSERT INTO contatos (nome, telefone, tags, $colsCampos, optin, optin_origem, optin_em, criado_em) VALUES (?,?,?,$qs,1,?,NOW(),NOW())");
+        $upd = db()->prepare("UPDATE contatos SET nome=?, tags=?, $setCampos, optin=?, optin_origem=?, optin_em=? WHERE id=?");
 
         db()->beginTransaction();
         for ($i = $start, $n = count($lines); $i < $n; $i++) {
@@ -201,9 +224,10 @@ if (is_post()) {
             }
             $nome = mb_substr($col($cols, 'nome'), 0, 150);
             $tags = merge_tags($col($cols, 'tags'), $tagExtra);
-            $c1 = mb_substr($col($cols, 'campo1'), 0, 255);
-            $c2 = mb_substr($col($cols, 'campo2'), 0, 255);
-            $c3 = mb_substr($col($cols, 'campo3'), 0, 255);
+            $vals = [];
+            foreach (campo_keys() as $k) {
+                $vals[$k] = mb_substr($col($cols, $k), 0, 255);
+            }
 
             $sel->execute([$tel]);
             $ex = $sel->fetch();
@@ -212,20 +236,27 @@ if (is_post()) {
                 if ($keepOptin) {
                     $descadastrados++;
                 }
-                $upd->execute([
-                    $nome !== '' ? $nome : $ex['nome'],
-                    merge_tags($ex['tags'], $tags),
-                    $c1 !== '' ? $c1 : $ex['campo1'],
-                    $c2 !== '' ? $c2 : $ex['campo2'],
-                    $c3 !== '' ? $c3 : $ex['campo3'],
-                    $keepOptin ? $ex['optin'] : 1,
-                    $ex['optin_origem'] ?: $origem,
-                    $ex['optin_em'] ?: date('Y-m-d H:i:s'),
-                    $ex['id'],
-                ]);
+                $novosCampos = [];
+                foreach (campo_keys() as $k) {
+                    $novosCampos[] = $vals[$k] !== '' ? $vals[$k] : $ex[$k];
+                }
+                $upd->execute(array_merge(
+                    [$nome !== '' ? $nome : $ex['nome'], merge_tags($ex['tags'], $tags)],
+                    $novosCampos,
+                    [
+                        $keepOptin ? $ex['optin'] : 1,
+                        $ex['optin_origem'] ?: $origem,
+                        $ex['optin_em'] ?: date('Y-m-d H:i:s'),
+                        $ex['id'],
+                    ]
+                ));
                 $atualizados++;
             } else {
-                $ins->execute([$nome, $tel, $tags, $c1 ?: null, $c2 ?: null, $c3 ?: null, $origem]);
+                $ins->execute(array_merge(
+                    [$nome, $tel, $tags],
+                    array_map(fn($v) => $v !== '' ? $v : null, array_values($vals)),
+                    [$origem]
+                ));
                 $novos++;
             }
         }
@@ -276,17 +307,22 @@ $whereSql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
 
 // ===================== EXPORTAR =====================
 if ($acao === 'exportar') {
-    $rows = q("SELECT nome, telefone, tags, campo1, campo2, campo3,
+    $colsCampos = implode(', ', campo_keys());
+    $rows = q("SELECT nome, telefone, tags, $colsCampos,
                 IF(optin=1,'sim','não'), optin_origem, optin_em, IF(optout=1,'sim','não'), optout_em, criado_em
                FROM contatos $whereSql ORDER BY id", $params);
+    $hdrCampos = [];
+    for ($i = 1; $i <= CAMPOS_TOTAL; $i++) {
+        $hdrCampos[] = campo_slug($i) ?? 'campo' . $i;
+    }
     csv_download('contatos-' . date('Y-m-d') . '.csv',
-        ['nome', 'telefone', 'tags', 'campo1', 'campo2', 'campo3', 'optin', 'optin_origem', 'optin_em', 'descadastrado', 'descadastrado_em', 'criado_em'],
+        array_merge(['nome', 'telefone', 'tags'], $hdrCampos, ['optin', 'optin_origem', 'optin_em', 'descadastrado', 'descadastrado_em', 'criado_em']),
         $rows);
 }
 
 // ===================== FORMULÁRIO =====================
 if ($acao === 'novo' || $acao === 'editar') {
-    $c = ['id' => 0, 'nome' => '', 'telefone' => normalize_phone(get('tel')), 'tags' => '', 'campo1' => '', 'campo2' => '', 'campo3' => '', 'notas' => '', 'optin' => 1, 'optin_origem' => '', 'optout' => 0, 'optin_em' => null, 'optout_em' => null, 'ultima_interacao' => null, 'criado_em' => null];
+    $c = ['id' => 0, 'nome' => '', 'telefone' => normalize_phone(get('tel')), 'tags' => '',  'notas' => '', 'optin' => 1, 'optin_origem' => '', 'optout' => 0, 'optin_em' => null, 'optout_em' => null, 'ultima_interacao' => null, 'criado_em' => null];
     if ($acao === 'editar') {
         $c = q('SELECT * FROM contatos WHERE id = ?', [(int)get('id')])->fetch();
         if (!$c) {
@@ -331,12 +367,16 @@ if ($acao === 'novo' || $acao === 'editar') {
         <input type="text" name="tags" value="<?= e($c['tags']) ?>" placeholder="clientes, fortaleza, vip" list="lista-tags">
         <datalist id="lista-tags"><?php foreach (all_tags() as $t): ?><option value="<?= e($t) ?>"><?php endforeach; ?></datalist>
         <div class="help">Separe por vírgula. Use para segmentar campanhas.</div>
-        <div class="row">
-          <div><label>Campo 1</label><input type="text" name="campo1" value="<?= e($c['campo1']) ?>"></div>
-          <div><label>Campo 2</label><input type="text" name="campo2" value="<?= e($c['campo2']) ?>"></div>
-          <div><label>Campo 3</label><input type="text" name="campo3" value="<?= e($c['campo3']) ?>"></div>
+        <div class="campos-grid">
+          <?php for ($i = 1; $i <= CAMPOS_TOTAL; $i++): $k = 'campo' . $i; $var = '{' . (campo_slug($i) ?? $k) . '}'; ?>
+            <div>
+              <label><?= e(campo_label($i)) ?> <span class="var-tag"><?= e($var) ?></span></label>
+              <input type="text" name="<?= $k ?>" value="<?= e($c[$k] ?? '') ?>">
+            </div>
+          <?php endfor; ?>
         </div>
-        <div class="help">Campos livres para usar nas mensagens: {campo1}, {campo2}, {campo3} (ex.: cupom, cidade, vencimento).</div>
+        <div class="help">Campos livres para usar nas mensagens das campanhas (ex.: cargo, modalidade, material, grupo).
+          <?php if ($user['perfil'] === 'admin'): ?>Dê um nome a cada campo em <a href="configuracoes.php#campos">Configurações → Campos dos contatos</a>.<?php endif; ?></div>
 
         <label>Anotações internas</label>
         <textarea name="notas" placeholder="Observações sobre o cliente (não são enviadas)"><?= e($c['notas'] ?? '') ?></textarea>
@@ -406,7 +446,9 @@ if ($acao === 'importar') {
     <div class="head"><h1>Importar contatos (CSV)</h1><a class="btn sec" href="contatos.php">← Voltar</a></div>
     <div class="card">
       <p>Envie um arquivo <strong>.csv</strong> (pode salvar pelo Excel em "CSV separado por ponto e vírgula"). A primeira linha pode ter os títulos:</p>
-      <p><code>nome;telefone;tags;campo1;campo2;campo3</code></p>
+      <?php $hdrEx = ['nome', 'telefone', 'tags']; for ($i = 1; $i <= CAMPOS_TOTAL; $i++) { $hdrEx[] = campo_slug($i) ?? 'campo' . $i; } ?>
+      <p><code><?= e(implode(';', $hdrEx)) ?></code></p>
+      <p class="muted small">Os campos extras podem vir com o nome padrão (<code>campo1</code> … <code>campo10</code>) ou com o nome que você deu a eles em Configurações (ex.: <code>cargo</code>). Use só as colunas que precisar, em qualquer ordem.</p>
       <p class="muted small">Só a coluna <strong>telefone</strong> é obrigatória. Números já cadastrados são atualizados, e quem pediu para sair continua descadastrado.</p>
       <form method="post" enctype="multipart/form-data">
         <?= csrf_field() ?>

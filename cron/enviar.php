@@ -67,7 +67,7 @@ function run_queue(): void
     $qtd = (int)min($lote, $disponivel);
 
     $rows = q("SELECT m.id, m.campanha_id, m.contato_id, m.telefone, m.tentativas,
-                      ct.id AS cid, ct.nome, ct.campo1, ct.campo2, ct.campo3, ct.optin, ct.optout
+                      ct.id AS cid, ct.nome, ct.campo1, ct.campo2, ct.campo3, ct.campo4, ct.campo5, ct.campo6, ct.campo7, ct.campo8, ct.campo9, ct.campo10, ct.optin, ct.optout
                FROM campanha_mensagens m
                JOIN campanhas k ON k.id = m.campanha_id
                LEFT JOIN contatos ct ON ct.id = m.contato_id
@@ -108,7 +108,10 @@ function run_queue(): void
             $camps[$cid] = ['nome' => $k['template_nome'], 'idioma' => $k['template_idioma'], 'cfg' => json_decode((string)$k['config'], true) ?: []];
         }
         $camp = $camps[$cid];
-        $contato = ['nome' => $r['nome'], 'telefone' => $r['telefone'], 'campo1' => $r['campo1'], 'campo2' => $r['campo2'], 'campo3' => $r['campo3']];
+        $contato = ['nome' => $r['nome'], 'telefone' => $r['telefone']];
+        foreach (campo_keys() as $k) {
+            $contato[$k] = $r[$k];
+        }
 
         $res = $wa->sendTemplate($r['telefone'], $camp['nome'], $camp['idioma'], build_components($camp['cfg'], $contato));
 
