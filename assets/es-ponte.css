@@ -141,8 +141,21 @@ body.app{font-family:var(--texto);font-size:16px;line-height:1.5;color:var(--tin
 .app-prof .toolbar{gap:12px}
 .app-prof .pagination a,.app-prof .pagination .cur{border-radius:9px;border-color:var(--borda);font-weight:700}
 .app-prof .pagination .cur{background:var(--noite);border-color:var(--noite);color:#fff}
-.app-prof .tabs a{border-radius:999px;font-weight:700}
-.app-prof .tabs a.active,.app-prof .tabs .active{background:var(--noite);border-color:var(--noite);color:#fff}
+/* abas de filtro = .abas-pilula do ES Concursos */
+.app-prof .app-main .tabs{display:flex;flex-wrap:wrap;gap:8px}
+.app-prof .app-main .tabs a{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:0 16px;border-radius:999px;border:1px solid var(--linha);background:#fff;color:var(--noite);font-family:var(--texto);font-weight:700;font-size:14.5px;text-decoration:none;transition:border-color .15s,background-color .15s}
+.app-prof .app-main .tabs a .n{min-width:24px;height:22px;padding:0 7px;border-radius:999px;background:#EEF1F6;color:var(--suave);font-size:12.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+.app-prof .app-main .tabs a:hover{border-color:#C2CBD8;color:var(--noite)}
+.app-prof .app-main .tabs a.on,.app-prof .app-main .tabs a.active{background:var(--noite);border-color:var(--noite);color:#fff}
+.app-prof .app-main .tabs a.on .n,.app-prof .app-main .tabs a.active .n{background:var(--laranja);color:#2B1405}
+.app-prof .app-main .split .pane-list .pl-head .tabs a{min-height:34px;padding:0 13px;font-size:13.5px}
+/* faixa de título: abas sobre fundo claro */
+.app-prof .cabecalho-pagina .tabs a:not(.on):not(.active){background:#fff}
+
+/* lixeira nas linhas das tabelas */
+.app-prof .app-main td.col-acao{width:1%;text-align:right;white-space:nowrap}
+.btn-lixo{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:10px;border:1px solid var(--borda-forte,#D5DCE8);background:#fff;color:var(--suave);cursor:pointer;transition:background-color .15s,border-color .15s,color .15s}
+.btn-lixo:hover,.btn-lixo:focus-visible{background:var(--vermelho-claro,#FBE9E7);border-color:#F0C4BE;color:var(--vermelho,#C0352B)}
 .app-prof .empty{border:1px dashed var(--borda-forte);border-radius:12px;background:#FAFBFD;color:var(--suave)}
 .app-prof .avatar{background:linear-gradient(135deg,var(--laranja),#F7B26F);color:#2B1405;font-family:var(--titulo);font-weight:800}
 .app-prof .var-tag{background:var(--azul-claro);color:var(--azul)}

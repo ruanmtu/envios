@@ -79,7 +79,11 @@ if (is_post()) {
         $n > 0 ? redirecionar_e_processar($self) : redirect($self);
     }
 
-    if ($op === 'excluir' && in_array($c['status'], ['rascunho', 'concluida', 'cancelada'], true)) {
+    if ($op === 'excluir') {
+        if (in_array($c['status'], ['enviando', 'agendada', 'pausada'], true)) {
+            q("UPDATE campanhas SET status = 'cancelada' WHERE id = ?", [$id]); // para o envio antes de apagar
+        }
+        log_event('info', "Campanha #$id \"{$c['nome']}\" excluída por {$user['usuario']}");
         q('DELETE FROM campanha_mensagens WHERE campanha_id = ?', [$id]);
         q('DELETE FROM campanhas WHERE id = ?', [$id]);
         flash('sucesso', 'Campanha excluída.');

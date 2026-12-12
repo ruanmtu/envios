@@ -355,7 +355,7 @@ page_header('Campanhas', 'campanhas');
     <div class="empty"><?= icon('campanhas', 36) ?><br><?= $where ? 'Nenhuma campanha encontrada com esse filtro.' : 'Nenhuma campanha criada ainda.' ?></div>
   <?php else: ?>
   <div class="table-wrap"><table>
-    <tr><th>Campanha</th><th>Público</th><th>Status</th><th>Progresso</th><th>Leitura</th><th>Falhas</th><th>Criada</th></tr>
+    <tr><th>Campanha</th><th>Público</th><th>Status</th><th>Progresso</th><th>Leitura</th><th>Falhas</th><th>Criada</th><th><span class="sr">Excluir</span></th></tr>
     <?php foreach ($rows as $c): $p = $c['total'] > 0 ? (int)round($c['enviadas'] / $c['total'] * 100) : 0; ?>
       <tr data-href="campanha.php?id=<?= (int)$c['id'] ?>">
         <td><a href="campanha.php?id=<?= (int)$c['id'] ?>"><strong><?= e($c['nome']) ?></strong></a><div class="muted small"><?= e($c['template_nome']) ?></div></td>
@@ -366,6 +366,15 @@ page_header('Campanhas', 'campanhas');
         <td class="small"><?= $c['enviadas'] > 0 ? (int)round($c['lidas'] / $c['enviadas'] * 100) . '%' : '—' ?></td>
         <td class="small"><?= $c['falhas'] > 0 ? '<span style="color:var(--danger);font-weight:700">' . nf($c['falhas']) . '</span>' : '0' ?></td>
         <td class="nowrap small muted"><?= e(tempo_relativo($c['criado_em'])) ?></td>
+        <td class="col-acao">
+          <?php $ativa = in_array($c['status'], ['enviando', 'agendada', 'pausada'], true); ?>
+          <form method="post" action="campanha.php" class="inline" data-confirm="<?= e($ativa
+              ? 'A campanha "' . $c['nome'] . '" está em andamento. Ela será cancelada e excluída, junto com o histórico. Continuar?'
+              : 'Excluir a campanha "' . $c['nome'] . '" e o histórico de envios?') ?>">
+            <?= csrf_field() ?><input type="hidden" name="op" value="excluir"><input type="hidden" name="id" value="<?= (int)$c['id'] ?>">
+            <button type="submit" class="btn-lixo" title="Excluir campanha" aria-label="Excluir a campanha <?= e($c['nome']) ?>"><?= es_icone('lixo', 18) ?></button>
+          </form>
+        </td>
       </tr>
     <?php endforeach; ?>
   </table></div>
