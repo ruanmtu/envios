@@ -57,6 +57,16 @@ if (is_post()) {
         redirect('configuracoes.php');
     }
 
+    if ($op === 'privacidade') {
+        setting_set('priv_empresa', mb_substr(post('priv_empresa'), 0, 120) ?: 'ES Concursos');
+        setting_set('priv_documento', mb_substr(post('priv_documento'), 0, 60));
+        setting_set('priv_email', mb_substr(post('priv_email'), 0, 120));
+        setting_set('priv_site', mb_substr(post('priv_site'), 0, 200));
+        setting_set('priv_atualizado', date('Y-m-d'));
+        flash('sucesso', 'Política de privacidade atualizada.');
+        redirect('configuracoes.php#privacidade');
+    }
+
     if ($op === 'campos') {
         for ($i = 1; $i <= CAMPOS_TOTAL; $i++) {
             setting_set('campo_rotulo_' . $i, mb_substr(trim(post('rotulo_' . $i)), 0, 40));
@@ -234,6 +244,26 @@ page_header('Configurações', 'configuracoes');
     <label>Resposta automática ao descadastro (opcional)</label>
     <textarea name="optout_resposta"><?= e(setting('optout_resposta', '')) ?></textarea>
     <div class="actions"><button class="btn" type="submit">Salvar regras</button></div>
+  </form>
+</div>
+
+<div class="card" id="privacidade">
+  <div class="section-title"><span class="num">P</span><h2>Política de privacidade</h2></div>
+  <p class="small muted">Página pública exigida pela Meta para publicar o app. Cole esta URL em <strong>Configurações do app → Básico → URL da Política de Privacidade</strong>
+    (e também em "URL de instruções de exclusão de dados", se pedir):</p>
+  <dl class="kv">
+    <dt>Política de privacidade</dt><dd><code><?= e(base_url() . '/privacidade.php') ?></code> <a class="small" href="privacidade.php" target="_blank">abrir</a></dd>
+    <dt>Exclusão de dados</dt><dd><code><?= e(base_url() . '/privacidade.php#exclusao') ?></code></dd>
+  </dl>
+  <form method="post" style="margin-top:8px">
+    <?= csrf_field() ?><input type="hidden" name="op" value="privacidade">
+    <div class="row">
+      <div><label>Nome da empresa</label><input type="text" name="priv_empresa" value="<?= e(setting('priv_empresa', 'ES Concursos')) ?>"></div>
+      <div><label>CNPJ ou CPF (opcional)</label><input type="text" name="priv_documento" value="<?= e(setting('priv_documento', '')) ?>"></div>
+      <div><label>E-mail de contato</label><input type="text" name="priv_email" value="<?= e(setting('priv_email', '')) ?>" placeholder="contato@seudominio.com.br"></div>
+      <div><label>Site (opcional)</label><input type="text" name="priv_site" value="<?= e(setting('priv_site', '')) ?>" placeholder="https://..."></div>
+    </div>
+    <div class="actions"><button class="btn sec" type="submit">Salvar dados da política</button></div>
   </form>
 </div>
 
