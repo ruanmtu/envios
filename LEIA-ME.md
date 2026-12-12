@@ -92,7 +92,7 @@ Ao atualizar uma instalação antiga, o banco é ajustado automaticamente no pri
 `{nome}` `{primeiro_nome}` `{telefone}` `{campo1}` … `{campo10}`, ou o nome que você der ao campo em Configurações → Campos dos contatos (ex.: `{cargo}`). Valor padrão: `{primeiro_nome|Cliente}`.
 
 
-### Envio por planilha (.xlsx ou .csv)
+### Envio por planilha (.xlsx, .xls, .ods, .csv, .tsv, .txt)
 
 Menu **Envio por planilha**: envie a planilha, escolha o template e confira o mapeamento.
 O sistema localiza as colunas pelo nome (`WhatsApp`, `Primeiro nome`, `Nome`, `Campo 1 (cargo)`, `Campo 2`, `Campo 3`, `Campo 4`) e ignora as demais.

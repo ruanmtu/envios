@@ -1,6 +1,6 @@
 <?php
 /**
- * Envio por planilha (.xlsx ou .csv):
+ * Envio por planilha (.xlsx, .xls, .ods, .csv, .tsv ou .txt), com qualquer modelo de colunas:
  *  1. envia o arquivo e escolhe o template
  *  2. confere o mapeamento coluna → variável (já pré-selecionado)
  *  3. vê o resumo da validação e 3 mensagens de exemplo
@@ -11,7 +11,6 @@ require __DIR__ . '/includes/bootstrap.php';
 $user = require_login();
 
 const IMP_DIR = APP_ROOT . '/includes/importacoes';
-const IMP_COLS = ['whatsapp', 'primeiro_nome', 'nome', 'campo1', 'campo2', 'campo3', 'campo4'];
 
 function imp_path(string $id): string
 {
@@ -54,39 +53,94 @@ function imp_params(array $f): array
     return $out;
 }
 
-/**
- * Mapeamento padrão: nome → "Primeiro nome"; as demais variáveis de texto, na ordem, → Campo 1…4.
- * Variáveis nomeadas (ex.: {{cargo}}) são reconhecidas pelo nome.
- */
-function imp_default_map(array $params): array
+function imp_slug(string $s): string
 {
-    $byName = [
-        'primeiro_nome' => ['nome', 'name', 'primeiro_nome', 'first_name', 'cliente', 'candidato', 'aluno'],
-        'campo1' => ['cargo', 'campo1', 'campo_1'],
-        'campo2' => ['modalidade', 'campo2', 'campo_2'],
-        'campo3' => ['material', 'campo3', 'campo_3'],
-        'campo4' => ['grupo', 'campo4', 'campo_4'],
-    ];
+    return trim(preg_replace('/[^a-z0-9]+/', '_', strtolower(strip_accents($s))) ?? '', '_');
+}
+
+/** Valor de uma "fonte" para uma linha: primeiro nome formatado, uma coluna ("c:N") ou texto fixo. */
+function imp_valor(array $st, array $cells, array $m): string
+{
+    if ($m['src'] === 'fixo') {
+        return trim((string)$m['fixo']);
+    }
+    if ($m['src'] === 'primeiro_nome') {
+        $pn = isset($st['col_primeiro']) && $st['col_primeiro'] !== null ? trim((string)($cells[$st['col_primeiro']] ?? '')) : '';
+        $nm = isset($st['col_nome']) && $st['col_nome'] !== null ? trim((string)($cells[$st['col_nome']] ?? '')) : '';
+        $base = $pn !== '' ? $pn : (preg_split('/\s+/', $nm)[0] ?? '');
+        return primeira_maiuscula($base);
+    }
+    if (str_starts_with($m['src'], 'c:')) {
+        return trim((string)($cells[(int)substr($m['src'], 2)] ?? ''));
+    }
+    return '';
+}
+
+/** Nome legível da fonte, para mensagens e para a tela. */
+function imp_fonte_rotulo(array $st, string $src): string
+{
+    if ($src === 'fixo') {
+        return 'texto fixo';
+    }
+    if ($src === 'primeiro_nome') {
+        return 'primeiro nome';
+    }
+    return 'coluna ' . planilha_col_rotulo($st['headers'], (int)substr($src, 2));
+}
+
+/**
+ * Mapeamento padrão: variável de nome → primeiro nome; variáveis nomeadas (ex.: {{cargo}}) → coluna
+ * de título parecido; as demais, na ordem → "Campo 1…4" e depois as outras colunas, na ordem da planilha.
+ */
+function imp_default_map(array $params, array $st): array
+{
+    $headers = $st['headers'];
+    $temNome = $st['col_primeiro'] !== null || $st['col_nome'] !== null;
+    $identidade = array_filter([$st['col_whats'], $st['col_primeiro'], $st['col_nome']], fn($v) => $v !== null);
+    $nomesNome = ['nome', 'name', 'primeiro_nome', 'first_name', 'cliente', 'candidato', 'aluno', 'contato'];
     $map = [];
     $usadas = [];
     $texto = array_values(array_filter($params, fn($p) => $p['kind'] === 'text'));
+    $nomeUsado = false;
     foreach ($texto as $p) {
-        $n = strtolower($p['name']);
-        foreach ($byName as $src => $nomes) {
-            if (!ctype_digit($n) && in_array($n, $nomes, true) && !in_array($src, $usadas, true)) {
-                $map[$p['key']] = ['src' => $src, 'fixo' => ''];
-                $usadas[] = $src;
+        $n = imp_slug($p['name']);
+        if (ctype_digit($n)) {
+            continue;
+        }
+        if (in_array($n, $nomesNome, true) && $temNome && !$nomeUsado) {
+            $map[$p['key']] = ['src' => 'primeiro_nome', 'fixo' => ''];
+            $nomeUsado = true;
+            continue;
+        }
+        foreach ($headers as $i => $h) {
+            $hs = imp_slug((string)$h);
+            if ($hs !== '' && !in_array($i, $identidade, true) && !in_array($i, $usadas, true) && ($hs === $n || str_contains($hs, $n))) {
+                $map[$p['key']] = ['src' => 'c:' . $i, 'fixo' => ''];
+                $usadas[] = $i;
                 break;
             }
         }
     }
-    $restantes = array_values(array_filter($texto, fn($p) => !isset($map[$p['key']])));
-    $fila = ['campo1', 'campo2', 'campo3', 'campo4'];
-    // Sem variável de nome explícita e com 5+ variáveis: a 1ª é o nome ({{1}} = nome, {{2}} = cargo…)
-    if (!in_array('primeiro_nome', $usadas, true) && count($texto) >= 5) {
-        array_unshift($fila, 'primeiro_nome');
+    // fila de colunas: "Campo 1", "Campo 2"… primeiro; depois as demais, na ordem
+    $fila = [];
+    for ($k = 1; $k <= 20; $k++) {
+        if (isset($st['cols']['campo' . $k]) && !in_array($st['cols']['campo' . $k], $usadas, true)) {
+            $fila[] = 'c:' . $st['cols']['campo' . $k];
+        }
     }
-    $fila = array_values(array_diff($fila, $usadas));
+    if (!$fila) {
+        foreach ($headers as $i => $h) {
+            if (!in_array($i, $identidade, true) && !in_array($i, $usadas, true)) {
+                $fila[] = 'c:' . $i;
+            }
+        }
+    }
+    $restantes = array_values(array_filter($texto, fn($p) => !isset($map[$p['key']])));
+    // sem variável de nome explícita: com 5+ variáveis (ou mais variáveis que colunas), a 1ª é o nome
+    if (!$nomeUsado && $temNome && $restantes && (count($texto) >= 5 || count($restantes) > count($fila))) {
+        $map[$restantes[0]['key']] = ['src' => 'primeiro_nome', 'fixo' => ''];
+        array_shift($restantes);
+    }
     foreach ($restantes as $i => $p) {
         $map[$p['key']] = ['src' => $fila[$i] ?? 'fixo', 'fixo' => ''];
     }
@@ -101,28 +155,33 @@ function imp_default_map(array $params): array
 /** Valida as linhas com o mapeamento atual. */
 function imp_analyze(array $st, array $params): array
 {
-    $fontes = planilha_fontes();
     $res = ['validas' => [], 'invalidas' => [], 'duplicadas' => [], 'descadastradas' => [], 'erros_mapa' => []];
-
+    $nCols = count($st['headers']);
+    if ($st['col_whats'] === null) {
+        $res['erros_mapa'][] = 'Escolha qual coluna da planilha tem o número de WhatsApp.';
+    }
     foreach ($params as $p) {
         $m = $st['mapa'][$p['key']] ?? ['src' => 'fixo', 'fixo' => ''];
-        if ($m['src'] === 'fixo') {
-            if (trim($m['fixo']) === '') {
-                $res['erros_mapa'][] = 'Preencha o texto fixo de ' . $p['label'] . '.';
-            }
-        } elseif (!isset($st['cols'][$m['src']]) && !($m['src'] === 'primeiro_nome' && isset($st['cols']['nome']))) {
-            $res['erros_mapa'][] = 'A coluna "' . $fontes[$m['src']] . '", escolhida para ' . $p['label'] . ', não existe na planilha.';
+        if ($m['src'] === 'fixo' && trim($m['fixo']) === '') {
+            $res['erros_mapa'][] = 'Preencha o texto fixo de ' . $p['label'] . '.';
+        } elseif ($m['src'] === 'primeiro_nome' && $st['col_primeiro'] === null && $st['col_nome'] === null) {
+            $res['erros_mapa'][] = 'Para usar o primeiro nome em ' . $p['label'] . ', escolha a coluna do nome.';
+        } elseif (str_starts_with($m['src'], 'c:') && (int)substr($m['src'], 2) >= $nCols) {
+            $res['erros_mapa'][] = 'A coluna escolhida para ' . $p['label'] . ' não existe na planilha.';
         }
     }
     if (in_array($st['header_tipo'] ?? '', ['image', 'video', 'document'], true) && !preg_match('#^https://#i', (string)($st['midia_url'] ?? ''))) {
         $res['erros_mapa'][] = 'Informe o link https:// da mídia do cabeçalho do template.';
     }
+    if ($res['erros_mapa'] && $st['col_whats'] === null) {
+        return $res;
+    }
 
     $vistos = [];
-    foreach ($st['rows'] as $r) {
-        [$linha, $whats, $primeiro, $nome, $c1, $c2, $c3, $c4] = $r;
-        $dados = ['campo1' => $c1, 'campo2' => $c2, 'campo3' => $c3, 'campo4' => $c4];
-        $saud = primeira_maiuscula($primeiro !== '' ? $primeiro : (preg_split('/\s+/', $nome)[0] ?? ''));
+    foreach ($st['rows'] as [$linha, $cells]) {
+        $whats = trim((string)($cells[$st['col_whats']] ?? ''));
+        $nome = $st['col_nome'] !== null ? trim((string)($cells[$st['col_nome']] ?? '')) : '';
+        $saud = imp_valor($st, $cells, ['src' => 'primeiro_nome', 'fixo' => '']);
         $motivos = [];
         $tel = planilha_phone($whats);
         if ($tel === '') {
@@ -131,17 +190,13 @@ function imp_analyze(array $st, array $params): array
         $valores = [];
         foreach ($params as $p) {
             $m = $st['mapa'][$p['key']] ?? ['src' => 'fixo', 'fixo' => ''];
-            $v = match ($m['src']) {
-                'primeiro_nome' => $saud,
-                'fixo' => trim($m['fixo']),
-                default => trim((string)($dados[$m['src']] ?? '')),
-            };
+            $v = imp_valor($st, $cells, $m);
             if ($v === '') {
-                $motivos[] = 'Variável ' . $p['label'] . ' vazia (' . ($m['src'] === 'fixo' ? 'texto fixo' : $fontes[$m['src']]) . ')';
+                $motivos[] = 'Variável ' . $p['label'] . ' vazia (' . imp_fonte_rotulo($st, $m['src']) . ')';
             }
             $valores[$p['key']] = $v;
         }
-        $item = ['linha' => $linha, 'raw' => $r, 'telefone' => $tel, 'saudacao' => $saud, 'nome' => $nome, 'valores' => $valores];
+        $item = ['linha' => $linha, 'cells' => $cells, 'whats' => $whats, 'telefone' => $tel, 'saudacao' => $saud, 'nome' => $nome !== '' ? $nome : $saud, 'valores' => $valores];
         if ($motivos) {
             $item['motivo'] = implode('; ', $motivos);
             $res['invalidas'][] = $item;
@@ -254,7 +309,7 @@ if (is_post()) {
             redirect('planilha.php');
         }
         if (!$f || ($f['error'] ?? 1) !== UPLOAD_ERR_OK) {
-            flash('erro', 'Selecione o arquivo da planilha (.xlsx ou .csv).');
+            flash('erro', 'Selecione o arquivo da planilha (.xlsx, .xls, .ods ou .csv).');
             redirect('planilha.php');
         }
         if ($f['size'] > 15 * 1024 * 1024) {
@@ -268,22 +323,21 @@ if (is_post()) {
             flash('erro', $ex->getMessage());
             redirect('planilha.php');
         }
-        // 1ª linha não vazia = cabeçalho
-        $hdrLinha = null;
-        foreach ($linhas as $n => $cells) {
-            if (array_filter($cells, fn($v) => trim((string)$v) !== '')) {
-                $hdrLinha = $n;
-                break;
-            }
-        }
+        $hdrLinha = planilha_header_row($linhas);
         if ($hdrLinha === null) {
             flash('erro', 'A planilha está vazia.');
             redirect('planilha.php');
         }
-        $cols = planilha_detect_columns($linhas[$hdrLinha]);
-        if (!isset($cols['whatsapp'])) {
-            flash('erro', 'Não encontrei a coluna "WhatsApp" na linha de cabeçalho da planilha.');
-            redirect('planilha.php');
+        $nCols = 0;
+        foreach ($linhas as $n => $cells) {
+            if ($n >= $hdrLinha) {
+                $nCols = max($nCols, count($cells));
+            }
+        }
+        $nCols = min($nCols, 80);
+        $headers = [];
+        for ($i = 0; $i < $nCols; $i++) {
+            $headers[$i] = trim(preg_replace('/\s+/u', ' ', (string)($linhas[$hdrLinha][$i] ?? '')) ?? '');
         }
         $rows = [];
         foreach ($linhas as $n => $cells) {
@@ -291,18 +345,19 @@ if (is_post()) {
                 continue;
             }
             $vals = [];
-            foreach (IMP_COLS as $k) {
-                $vals[] = isset($cols[$k]) ? trim(preg_replace('/\s+/u', ' ', (string)($cells[$cols[$k]] ?? '')) ?? '') : '';
+            for ($i = 0; $i < $nCols; $i++) {
+                $vals[] = trim(preg_replace('/\s+/u', ' ', (string)($cells[$i] ?? '')) ?? '');
             }
             if (implode('', $vals) === '') {
-                continue; // linha vazia (ou só com colunas ignoradas)
+                continue; // linha vazia
             }
-            $rows[] = array_merge([(int)$n], $vals);
+            $rows[] = [(int)$n, $vals];
         }
         if (!$rows) {
             flash('erro', 'Não encontrei nenhuma linha de contato abaixo do cabeçalho.');
             redirect('planilha.php');
         }
+        $cols = planilha_detect_columns($headers, array_map(fn($r) => $r[1], array_slice($rows, 0, 200)));
         // limpa importações com mais de 1 dia
         foreach (glob(IMP_DIR . '/*.json') ?: [] as $old) {
             if (filemtime($old) < time() - 86400) {
@@ -318,12 +373,20 @@ if (is_post()) {
             'nome' => mb_substr(post('nome'), 0, 150) ?: 'Planilha ' . date('d/m H:i'),
             'origem' => $origem,
             'cols' => $cols,
+            'headers' => $headers,
+            'linha_cabecalho' => $hdrLinha,
+            'col_whats' => $cols['whatsapp'] ?? null,
+            'col_primeiro' => $cols['primeiro_nome'] ?? null,
+            'col_nome' => $cols['nome'] ?? null,
             'rows' => $rows,
             'header_tipo' => $fT['header']['type'] ?? null,
             'midia_url' => '',
             'midia_nome' => '',
-            'mapa' => imp_default_map(imp_params($fT)),
+            'mapa' => [],
         ]);
+        $stNovo = imp_load($novoId);
+        $stNovo['mapa'] = imp_default_map(imp_params($fT), $stNovo);
+        imp_save($novoId, $stNovo);
         redirect('planilha.php?id=' . $novoId);
     }
 
@@ -332,11 +395,19 @@ if (is_post()) {
     }
 
     if ($op === 'mapear') {
-        $fontes = planilha_fontes();
+        $nCols = count($st['headers']);
+        $colOuNulo = function (string $campo) use ($nCols): ?int {
+            $v = post($campo);
+            return ($v !== '' && ctype_digit($v) && (int)$v < $nCols) ? (int)$v : null;
+        };
+        $st['col_whats'] = $colOuNulo('col_whats');
+        $st['col_primeiro'] = $colOuNulo('col_primeiro');
+        $st['col_nome'] = $colOuNulo('col_nome');
         foreach ($params as $p) {
             $src = post('src_' . md5($p['key']));
+            $valido = $src === 'fixo' || $src === 'primeiro_nome' || (str_starts_with($src, 'c:') && ctype_digit(substr($src, 2)) && (int)substr($src, 2) < $nCols);
             $st['mapa'][$p['key']] = [
-                'src' => isset($fontes[$src]) ? $src : 'fixo',
+                'src' => $valido ? $src : 'fixo',
                 'fixo' => mb_substr(post('fixo_' . md5($p['key'])), 0, 500),
             ];
         }
@@ -377,6 +448,7 @@ if (is_post()) {
         $total = 0;
         foreach ($res['validas'] as $it) {
             $nomeContato = $it['nome'] !== '' ? $it['nome'] : $it['saudacao'];
+            $nomeContato = $nomeContato !== '' ? $nomeContato : format_phone($it['telefone']);
             $ct = find_contact_by_phone($it['telefone']);
             if ($ct) {
                 if ((int)$ct['optout'] === 1) {
@@ -422,13 +494,12 @@ if (!$st) {
     <?php else: ?>
     <div class="card">
       <div class="section-title"><span class="num">1</span><h2>Planilha e modelo de mensagem</h2></div>
-      <p class="small muted" style="margin-top:0">Envie um arquivo <strong>.xlsx</strong> (Excel) ou <strong>.csv</strong> com o cabeçalho na 1ª linha e um contato por linha.
-        As colunas são localizadas pelo nome, em qualquer ordem: <code>WhatsApp</code>, <code>Primeiro nome</code>, <code>Nome</code>,
-        <code>Campo 1 (cargo)</code>, <code>Campo 2</code>, <code>Campo 3</code> e <code>Campo 4</code>. As demais colunas são ignoradas.</p>
+      <p class="small muted" style="margin-top:0">Aceita planilhas do <strong>Excel</strong> (.xlsx, .xls), <strong>Google Planilhas / LibreOffice</strong> (.ods) e arquivos de texto <strong>.csv</strong>, .tsv ou .txt (separados por ponto e vírgula, vírgula, tab ou barra).
+        Funciona com qualquer modelo: o sistema encontra a linha de títulos e a coluna do WhatsApp sozinho, e na próxima tela você confere qual coluna vai em cada variável.</p>
       <form method="post" enctype="multipart/form-data">
         <?= csrf_field() ?><input type="hidden" name="op" value="analisar">
         <label>Arquivo da planilha</label>
-        <input type="file" name="arquivo" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" required>
+        <input type="file" name="arquivo" accept=".xlsx,.xlsm,.xls,.ods,.csv,.tsv,.txt" required>
         <div class="row">
           <div><label>Modelo de mensagem (template aprovado)</label>
             <select name="template_id" required>
@@ -454,17 +525,27 @@ if (!$st) {
 $res = imp_analyze($st, $params);
 
 if (get('baixar')) {
-    $fontes = ['WhatsApp', 'Primeiro nome', 'Nome', 'Campo 1 (cargo)', 'Campo 2', 'Campo 3', 'Campo 4'];
+    $titulos = array_map(fn($i) => $st['headers'][$i] !== '' ? $st['headers'][$i] : 'Coluna ' . col_letra($i), array_keys($st['headers']));
     $lista = array_merge($res['invalidas'], $res['duplicadas'], $res['descadastradas']);
     usort($lista, fn($a, $b) => $a['linha'] <=> $b['linha']);
-    xlsx_download('linhas-com-problema.xlsx', array_merge(['Linha'], $fontes, ['Motivo']),
-        array_map(fn($it) => array_merge([(string)$it['linha']], array_slice($it['raw'], 1), [$it['motivo']]), $lista));
+    xlsx_download('linhas-com-problema.xlsx', array_merge(['Linha'], $titulos, ['Motivo']),
+        array_map(fn($it) => array_merge([(string)$it['linha']], $it['cells'], [$it['motivo']]), $lista));
 }
 
 $totalLinhas = count($st['rows']);
 $exemplos = array_slice($res['validas'], 0, 3);
-$fontes = planilha_fontes();
-$colsAchadas = array_map(fn($k) => ['whatsapp' => 'WhatsApp', 'primeiro_nome' => 'Primeiro nome', 'nome' => 'Nome', 'campo1' => 'Campo 1 (cargo)', 'campo2' => 'Campo 2', 'campo3' => 'Campo 3', 'campo4' => 'Campo 4'][$k], array_keys($st['cols']));
+$opColunas = [];
+foreach ($st['headers'] as $i => $_) {
+    $opColunas['c:' . $i] = planilha_col_rotulo($st['headers'], $i);
+}
+$amostraCol = function (int $i) use ($st): string {
+    foreach ($st['rows'] as [, $cells]) {
+        if (trim((string)($cells[$i] ?? '')) !== '') {
+            return mb_strimwidth((string)$cells[$i], 0, 28, '…');
+        }
+    }
+    return '';
+};
 $cfgPrev = imp_cfg($params, $fields, $st);
 
 page_header('Envio por planilha', 'planilha');
@@ -479,26 +560,46 @@ page_header('Envio por planilha', 'planilha');
   <dl class="kv small">
     <dt>Arquivo</dt><dd><?= e($st['arquivo']) ?></dd>
     <dt>Template</dt><dd><?= e($tpl['nome']) ?> (<?= e($tpl['idioma']) ?>)</dd>
-    <dt>Colunas encontradas</dt><dd><?= e(implode(' · ', $colsAchadas)) ?></dd>
+    <dt>Formato</dt><dd><?= e(strtoupper(pathinfo($st['arquivo'], PATHINFO_EXTENSION) ?: 'csv')) ?> · <?= nf(count($st['headers'])) ?> colunas · cabeçalho na linha <?= (int)($st['linha_cabecalho'] ?? 1) ?></dd>
   </dl>
 </div>
 
 <form method="post" class="card">
   <?= csrf_field() ?><input type="hidden" name="op" value="mapear"><input type="hidden" name="id" value="<?= e($id) ?>">
   <div class="section-title"><span class="num">2</span><h2>Mapeamento das variáveis</h2></div>
-  <p class="small muted" style="margin-top:0">Cada variável do modelo já vem ligada à coluna correspondente. Troque se precisar.
-    O destino é sempre a coluna <strong>WhatsApp</strong>.</p>
+  <p class="small muted" style="margin-top:0">O sistema reconheceu as colunas da sua planilha e já ligou cada variável do modelo. Confira e troque se precisar: qualquer coluna pode ser usada.</p>
   <label>Nome do envio</label>
   <input type="text" name="nome" value="<?= e($st['nome']) ?>" maxlength="150">
+  <div class="row">
+    <div><label>Coluna do WhatsApp (destino) *</label>
+      <select name="col_whats">
+        <option value="">Escolha a coluna…</option>
+        <?php foreach ($st['headers'] as $i => $_): ?><option value="<?= $i ?>" <?= $st['col_whats'] === $i ? 'selected' : '' ?>><?= e(planilha_col_rotulo($st['headers'], $i)) ?><?= ($a = $amostraCol($i)) !== '' ? ' — ex.: ' . e($a) : '' ?></option><?php endforeach; ?>
+      </select></div>
+    <div><label>Coluna do primeiro nome</label>
+      <select name="col_primeiro">
+        <option value="">Não tem</option>
+        <?php foreach ($st['headers'] as $i => $_): ?><option value="<?= $i ?>" <?= $st['col_primeiro'] === $i ? 'selected' : '' ?>><?= e(planilha_col_rotulo($st['headers'], $i)) ?><?= ($a = $amostraCol($i)) !== '' ? ' — ex.: ' . e($a) : '' ?></option><?php endforeach; ?>
+      </select></div>
+    <div><label>Coluna do nome completo</label>
+      <select name="col_nome">
+        <option value="">Não tem</option>
+        <?php foreach ($st['headers'] as $i => $_): ?><option value="<?= $i ?>" <?= $st['col_nome'] === $i ? 'selected' : '' ?>><?= e(planilha_col_rotulo($st['headers'], $i)) ?><?= ($a = $amostraCol($i)) !== '' ? ' — ex.: ' . e($a) : '' ?></option><?php endforeach; ?>
+      </select></div>
+  </div>
   <div class="table-wrap" style="margin-top:12px"><table>
     <tr><th>Variável do modelo</th><th>Preencher com</th><th>Texto fixo</th></tr>
     <?php foreach ($params as $p): $m = $st['mapa'][$p['key']] ?? ['src' => 'fixo', 'fixo' => '']; $h = md5($p['key']); ?>
       <tr>
         <td><strong><?= e($p['label']) ?></strong></td>
         <td><select name="src_<?= $h ?>" data-fixo="fixo_<?= $h ?>" class="src-sel">
-          <?php foreach ($fontes as $k => $lbl): $falta = $k !== 'fixo' && !isset($st['cols'][$k]) && !($k === 'primeiro_nome' && isset($st['cols']['nome'])); ?>
-            <option value="<?= $k ?>" <?= $m['src'] === $k ? 'selected' : '' ?>><?= e($lbl) ?><?= $falta ? ' (não está na planilha)' : '' ?></option>
-          <?php endforeach; ?>
+          <option value="primeiro_nome" <?= $m['src'] === 'primeiro_nome' ? 'selected' : '' ?>>Primeiro nome (formatado)</option>
+          <optgroup label="Colunas da planilha">
+            <?php foreach ($opColunas as $k => $lbl): ?>
+              <option value="<?= $k ?>" <?= $m['src'] === $k ? 'selected' : '' ?>><?= e($lbl) ?><?= ($a = $amostraCol((int)substr($k, 2))) !== '' ? ' — ex.: ' . e($a) : '' ?></option>
+            <?php endforeach; ?>
+          </optgroup>
+          <option value="fixo" <?= $m['src'] === 'fixo' ? 'selected' : '' ?>>Texto fixo (igual para todos)</option>
         </select></td>
         <td><input type="text" name="fixo_<?= $h ?>" id="fixo_<?= $h ?>" value="<?= e($m['fixo']) ?>" placeholder="<?= $p['kind'] === 'button' ? 'Final do link do botão' : 'Só se escolher "Texto fixo"' ?>"></td>
       </tr>
@@ -511,7 +612,7 @@ page_header('Envio por planilha', 'planilha');
       <?php if ($st['header_tipo'] === 'document'): ?><div><label>Nome do arquivo exibido</label><input type="text" name="midia_nome" value="<?= e($st['midia_nome']) ?>"></div><?php endif; ?>
     </div>
   <?php endif; ?>
-  <p class="help">"Primeiro nome" é usado com só a primeira letra maiúscula. Se estiver vazio, o sistema usa a 1ª palavra da coluna "Nome".</p>
+  <p class="help">"Primeiro nome (formatado)" usa a coluna do primeiro nome com só a primeira letra maiúscula; se ela estiver vazia, usa a 1ª palavra do nome completo.</p>
   <div class="actions"><button class="btn sec" type="submit"><?= icon('refresh', 15) ?> Aplicar e revalidar</button></div>
 </form>
 
@@ -535,7 +636,7 @@ page_header('Envio por planilha', 'planilha');
     <div class="table-wrap"><table>
       <tr><th>Linha</th><th>WhatsApp</th><th>Nome</th><th>Motivo</th></tr>
       <?php foreach (array_slice($problemas, 0, 50) as $it): ?>
-        <tr><td><?= (int)$it['linha'] ?></td><td class="nowrap"><?= e($it['raw'][1]) ?></td><td><?= e($it['raw'][2] ?: $it['raw'][3]) ?></td><td class="small"><?= e($it['motivo']) ?></td></tr>
+        <tr><td><?= (int)$it['linha'] ?></td><td class="nowrap"><?= e($it['whats']) ?></td><td><?= e($it['nome']) ?></td><td class="small"><?= e($it['motivo']) ?></td></tr>
       <?php endforeach; ?>
     </table></div>
     <?php if (count($problemas) > 50): ?><p class="help">Mostrando 50 de <?= nf(count($problemas)) ?>. Baixe a lista completa.</p><?php endif; ?>

@@ -140,61 +140,64 @@ if (is_post()) {
             redirect($back);
         }
         @set_time_limit(300);
-        $content = (string)file_get_contents($f['tmp_name']);
-        $content = preg_replace('/^\xEF\xBB\xBF/', '', $content) ?? $content;
-        if (!mb_check_encoding($content, 'UTF-8')) {
-            $content = mb_convert_encoding($content, 'UTF-8', 'Windows-1252');
+        try {
+            $linhasPl = planilha_read($f['tmp_name'], (string)$f['name']); // .xlsx, .xls, .ods, .csv, .tsv, .txt
+        } catch (Throwable $ex) {
+            flash('erro', $ex->getMessage());
+            redirect($back);
         }
-        $lines = preg_split('/\r\n|\r|\n/', $content) ?: [];
-        $first = $lines[0] ?? '';
-        $counts = [';' => substr_count($first, ';'), ',' => substr_count($first, ','), "\t" => substr_count($first, "\t")];
-        arsort($counts);
-        $delim = (string)array_key_first($counts);
-
+        $hdrLinha = planilha_header_row($linhasPl);
+        if ($hdrLinha === null) {
+            flash('erro', 'O arquivo está vazio.');
+            redirect($back);
+        }
         $aliases = [
-            'nome' => ['nome', 'name', 'cliente', 'nome completo'],
-            'telefone' => ['telefone', 'celular', 'whatsapp', 'fone', 'phone', 'numero', 'número', 'tel'],
-            'tags' => ['tags', 'tag', 'grupo', 'grupos', 'etiqueta', 'etiquetas'],
+            'tags' => ['tags', 'tag', 'grupo', 'grupos', 'etiqueta', 'etiquetas', 'segmento', 'lista'],
         ];
         for ($ci = 1; $ci <= CAMPOS_TOTAL; $ci++) {
-            $als = ['campo' . $ci, 'campo ' . $ci];
+            $als = ['campo' . $ci, 'campo ' . $ci, 'campo_' . $ci];
             if (setting('campo_rotulo_' . $ci)) {
-                $als[] = mb_strtolower(campo_label($ci));
-                $als[] = strtolower(strip_accents(campo_label($ci)));
+                $als[] = header_norm(campo_label($ci));
                 if ($sl = campo_slug($ci)) {
                     $als[] = $sl;
+                    $als[] = str_replace('_', ' ', $sl);
                 }
             }
             $aliases['campo' . $ci] = array_values(array_unique($als));
         }
-        $hdr = array_map(fn($h) => mb_strtolower(trim((string)$h)), str_getcsv($first, $delim, '"', ''));
-        $map = ['nome' => 0, 'telefone' => 1, 'tags' => 2];
-        foreach (campo_keys() as $ci => $k) {
-            $map[$k] = 3 + $ci;
+        $hdr = array_map(fn($h) => header_norm((string)$h), $linhasPl[$hdrLinha]);
+        $amostraPl = [];
+        foreach ($linhasPl as $nl => $cells) {
+            if ($nl > $hdrLinha && count($amostraPl) < 200) {
+                $amostraPl[] = $cells;
+            }
         }
-        $start = 0;
-        $isHeader = false;
-        foreach ($hdr as $h) {
-            foreach ($aliases as $als) {
-                if (in_array($h, $als, true)) {
-                    $isHeader = true;
+        $det = planilha_detect_columns($linhasPl[$hdrLinha], $amostraPl);
+        $map = [];
+        if (isset($det['whatsapp'])) {
+            $map['telefone'] = $det['whatsapp'];
+        }
+        if (isset($det['nome'])) {
+            $map['nome'] = $det['nome'];
+        } elseif (isset($det['primeiro_nome'])) {
+            $map['nome'] = $det['primeiro_nome'];
+        }
+        foreach ($aliases as $k => $als) {
+            foreach ($hdr as $i => $h) {
+                if (in_array($h, $als, true) || (str_starts_with($k, 'campo') && preg_match('/^campo\s*_?\s*' . substr($k, 5) . '(\D|$)/', $h))) {
+                    $map[$k] = $i;
+                    break;
                 }
             }
         }
-        if ($isHeader) {
-            $map = [];
-            foreach ($aliases as $k => $als) {
-                foreach ($hdr as $i => $h) {
-                    if (in_array($h, $als, true)) {
-                        $map[$k] = $i;
-                        break;
-                    }
-                }
-            }
-            $start = 1;
-            if (!isset($map['telefone'])) {
-                flash('erro', 'Não encontrei a coluna "telefone" no cabeçalho do arquivo.');
-                redirect($back);
+        if (!isset($map['telefone'])) {
+            flash('erro', 'Não encontrei a coluna de telefone/WhatsApp na planilha. Dê um título à coluna (ex.: "WhatsApp" ou "Celular") e envie de novo.');
+            redirect($back);
+        }
+        $lines = [];
+        foreach ($linhasPl as $nl => $cells) {
+            if ($nl > $hdrLinha) {
+                $lines[$nl] = $cells;
             }
         }
 
@@ -209,16 +212,15 @@ if (is_post()) {
         $upd = db()->prepare("UPDATE contatos SET nome=?, tags=?, $setCampos, optin=?, optin_origem=?, optin_em=? WHERE id=?");
 
         db()->beginTransaction();
-        for ($i = $start, $n = count($lines); $i < $n; $i++) {
-            if (trim($lines[$i]) === '') {
+        foreach ($lines as $i => $cols) {
+            if (implode('', array_map(fn($v) => trim((string)$v), $cols)) === '') {
                 continue;
             }
-            $cols = str_getcsv($lines[$i], $delim, '"', '');
             $tel = normalize_phone($col($cols, 'telefone'));
             if ($tel === '') {
                 $invalidos++;
                 if (count($listaInvalidos) < 15) {
-                    $listaInvalidos[] = 'Linha ' . ($i + 1) . ': ' . mb_substr($lines[$i], 0, 60);
+                    $listaInvalidos[] = 'Linha ' . $i . ': ' . mb_substr(implode(' | ', array_filter($cols, fn($v) => trim((string)$v) !== '')), 0, 60);
                 }
                 continue;
             }
@@ -443,9 +445,9 @@ if ($acao === 'novo' || $acao === 'editar') {
 if ($acao === 'importar') {
     page_header('Importar contatos', 'contatos');
     ?>
-    <div class="head"><h1>Importar contatos (CSV)</h1><a class="btn sec" href="contatos.php">← Voltar</a></div>
+    <div class="head"><h1>Importar contatos</h1><a class="btn sec" href="contatos.php">← Voltar</a></div>
     <div class="card">
-      <p>Envie um arquivo <strong>.csv</strong> (pode salvar pelo Excel em "CSV separado por ponto e vírgula"). A primeira linha pode ter os títulos:</p>
+      <p>Envie a planilha em <strong>.xlsx</strong> ou <strong>.xls</strong> (Excel), <strong>.ods</strong> (Google Planilhas / LibreOffice) ou <strong>.csv</strong>/.txt. O sistema encontra sozinho a linha de títulos e a coluna do telefone. Títulos reconhecidos, por exemplo:</p>
       <?php $hdrEx = ['nome', 'telefone', 'tags']; for ($i = 1; $i <= CAMPOS_TOTAL; $i++) { $hdrEx[] = campo_slug($i) ?? 'campo' . $i; } ?>
       <p><code><?= e(implode(';', $hdrEx)) ?></code></p>
       <p class="muted small">Os campos extras podem vir com o nome padrão (<code>campo1</code> … <code>campo10</code>) ou com o nome que você deu a eles em Configurações (ex.: <code>cargo</code>). Use só as colunas que precisar, em qualquer ordem.</p>
@@ -454,7 +456,7 @@ if ($acao === 'importar') {
         <?= csrf_field() ?>
         <input type="hidden" name="op" value="importar">
         <label>Arquivo CSV</label>
-        <input type="file" name="arquivo" accept=".csv,.txt,text/csv" required>
+        <input type="file" name="arquivo" accept=".xlsx,.xlsm,.xls,.ods,.csv,.tsv,.txt" required>
         <div class="row">
           <div><label>Origem do opt-in *</label><input type="text" name="optin_origem" placeholder="Ex.: cadastro no site em 2026" required></div>
           <div><label>Adicionar tag a todos (opcional)</label><input type="text" name="tag" placeholder="Ex.: lista-novembro"></div>
@@ -487,7 +489,7 @@ page_header('Contatos', 'contatos');
   <h1>Contatos</h1>
   <div class="actions" style="margin:0">
     <a class="btn" href="contatos.php?acao=novo"><?= icon('plus', 16) ?> Novo</a>
-    <a class="btn sec" href="contatos.php?acao=importar"><?= icon('upload', 16) ?> Importar CSV</a>
+    <a class="btn sec" href="contatos.php?acao=importar"><?= icon('upload', 16) ?> Importar planilha</a>
     <a class="btn sec" href="contatos.php?<?= e(http_build_query(array_merge($filtros, ['acao' => 'exportar']))) ?>"><?= icon('download', 16) ?> Exportar</a>
   </div>
 </div>
