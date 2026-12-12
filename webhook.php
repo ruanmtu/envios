@@ -30,10 +30,30 @@ if ($secret !== '') {
     if (!hash_equals('sha256=' . hash_hmac('sha256', $raw, $secret), $sig)) {
         http_response_code(401);
         log_event('aviso', 'Webhook recebido com assinatura inválida (confira a Chave Secreta do App).');
+        setting_set('webhook_assinatura_falha', date('Y-m-d H:i:s'));
         exit;
     }
 }
 $payload = json_decode($raw, true);
+// diagnóstico: registra quando a Meta avisou pela última vez e de quê
+if (is_array($payload)) {
+    $tipos = [];
+    foreach (($payload['entry'] ?? []) as $en) {
+        foreach (($en['changes'] ?? []) as $ch) {
+            if (!empty($ch['value']['messages'])) {
+                $tipos['mensagem recebida'] = true;
+            }
+            if (!empty($ch['value']['statuses'])) {
+                $tipos['status de envio'] = true;
+            }
+        }
+    }
+    setting_set('webhook_ultimo', date('Y-m-d H:i:s'));
+    setting_set('webhook_ultimo_tipo', $tipos ? implode(', ', array_keys($tipos)) : 'outro evento');
+    if (isset($tipos['mensagem recebida'])) {
+        setting_set('webhook_ultima_mensagem', date('Y-m-d H:i:s'));
+    }
+}
 if (!is_array($payload)) {
     http_response_code(400);
     exit;

@@ -75,6 +75,24 @@ if (is_post()) {
         redirect('configuracoes.php');
     }
 
+    if ($op === 'inscrever') {
+        $waba = (string)setting('wa_waba_id', '');
+        $wa = WhatsApp::fromSettings();
+        if ($waba === '' || !$wa->configured()) {
+            flash('erro', 'Informe o WABA ID e o token em "1. Conexão" primeiro.');
+            redirect('configuracoes.php#webhook');
+        }
+        $r = $wa->request('POST', $waba . '/subscribed_apps');
+        if ($r['ok']) {
+            $l = $wa->request('GET', $waba . '/subscribed_apps');
+            $apps = array_map(fn($a) => (string)($a['whatsapp_business_api_data']['name'] ?? ($a['name'] ?? '?')), $l['data']['data'] ?? []);
+            flash('sucesso', "Conta do WhatsApp conectada ao app. A Meta passa a enviar as respostas e os status para o webhook.\nApps inscritos: " . ($apps ? implode(', ', $apps) : '—'));
+        } else {
+            flash('erro', 'A Meta recusou (código ' . $r['error']['code'] . '): ' . $r['error']['message']);
+        }
+        redirect('configuracoes.php#webhook');
+    }
+
     if ($op === 'novo_verify') {
         setting_set('webhook_verify_token', bin2hex(random_bytes(16)));
         flash('aviso', 'Novo token de verificação gerado. Atualize-o também no painel da Meta.');
@@ -158,6 +176,30 @@ page_header('Configurações', 'configuracoes');
     <dt>Token de verificação</dt><dd><code><?= e(setting('webhook_verify_token', '')) ?></code></dd>
   </dl>
   <?php if (!is_https()): ?><div class="alert aviso" style="margin-top:12px">Você está acessando sem HTTPS. A Meta exige https. Ative o SSL do domínio na Hostinger.</div><?php endif; ?>
+  <?php
+    $whUlt = setting('webhook_ultimo');
+    $whMsg = setting('webhook_ultima_mensagem');
+    $whFalha = setting('webhook_assinatura_falha');
+  ?>
+  <h2 style="margin-top:20px">Diagnóstico</h2>
+  <dl class="kv small">
+    <dt>Último aviso da Meta</dt><dd><?= $whUlt ? e(fmt_dt($whUlt)) . ' <span class="muted">(' . e(setting('webhook_ultimo_tipo', '')) . ')</span>' : '<span class="badge vermelho">nenhum recebido ainda</span>' ?></dd>
+    <dt>Última resposta de contato</dt><dd><?= $whMsg ? e(fmt_dt($whMsg)) : '<span class="muted">nenhuma ainda</span>' ?></dd>
+  </dl>
+  <?php if ($whFalha && (!$whUlt || strtotime($whFalha) >= strtotime($whUlt))): ?>
+    <div class="alert erro" style="margin-top:12px"><span class="alert-ico"><?= icon('alert') ?></span><div>
+      A Meta está enviando avisos, mas o painel recusou por <strong>assinatura inválida</strong> (último em <?= e(fmt_dt($whFalha)) ?>).
+      Isso acontece quando a <strong>Chave Secreta do App</strong> salva em "1. Conexão" é de outro app. Cole a chave do app atual
+      (Configurações do app → Básico) ou marque "Remover a chave secreta".</div></div>
+  <?php elseif (!$whUlt): ?>
+    <div class="alert aviso" style="margin-top:12px"><span class="alert-ico"><?= icon('alert') ?></span><div>
+      Nenhum aviso chegou ainda. Confira: (1) URL e token acima colados no webhook <strong>do app atual</strong> na Meta;
+      (2) o campo <code>messages</code> assinado; (3) clique em <strong>Conectar a conta ao webhook</strong> abaixo.</div></div>
+  <?php endif; ?>
+  <div class="actions">
+    <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="op" value="inscrever">
+      <button class="btn sm" type="submit">Conectar a conta ao webhook</button></form>
+  </div>
   <form method="post" data-confirm="Gerar um novo token? Você precisará atualizá-lo na Meta." style="margin-top:12px">
     <?= csrf_field() ?><input type="hidden" name="op" value="novo_verify"><button class="btn sec sm" type="submit">Gerar novo token</button></form>
 </div>

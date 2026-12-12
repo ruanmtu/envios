@@ -40,10 +40,12 @@ if (is_post()) {
             $n, $agendada ? 'agendada' : 'enviando', $agendada ? null : date('Y-m-d H:i:s'), $id,
         ]);
         log_event('info', "Campanha #$id \"{$c['nome']}\" iniciada por {$user['usuario']} com $n contatos");
-        flash('sucesso', $agendada
-            ? "Campanha agendada para " . fmt_dt($c['agendar_para']) . " com $n contatos."
-            : "Envio iniciado para $n contatos. As mensagens saem em lotes a cada minuto pelo Cron.");
-        redirect($self);
+        if ($agendada) {
+            flash('sucesso', "Campanha agendada para " . fmt_dt($c['agendar_para']) . " com $n contatos.");
+            redirect($self);
+        }
+        flash('sucesso', "Envio iniciado para $n contatos. As primeiras mensagens já estão saindo; acompanhe abaixo.");
+        redirecionar_e_processar($self);
     }
 
     if ($op === 'pausar' && in_array($c['status'], ['enviando', 'agendada'], true)) {
@@ -55,7 +57,7 @@ if (is_post()) {
     if ($op === 'retomar' && $c['status'] === 'pausada') {
         q("UPDATE campanhas SET status = 'enviando', iniciado_em = COALESCE(iniciado_em, NOW()) WHERE id = ?", [$id]);
         flash('sucesso', 'Envio retomado.');
-        redirect($self);
+        redirecionar_e_processar($self);
     }
 
     if ($op === 'cancelar' && in_array($c['status'], ['enviando', 'agendada', 'pausada'], true)) {
@@ -74,7 +76,7 @@ if (is_post()) {
             q("UPDATE campanhas SET status = 'enviando', concluido_em = NULL WHERE id = ?", [$id]);
         }
         flash('sucesso', "$n mensagem(ns) com falha voltaram para a fila.");
-        redirect($self);
+        $n > 0 ? redirecionar_e_processar($self) : redirect($self);
     }
 
     if ($op === 'excluir' && in_array($c['status'], ['rascunho', 'concluida', 'cancelada'], true)) {
@@ -179,7 +181,7 @@ $limite = (int)setting('limite_diario', '250');
 $lote = (int)setting('lote_por_minuto', '30');
 $pendentes = $stats['pendente'] ?? 0;
 
-page_header('Campanha: ' . $c['nome'], 'campanhas', in_array($c['status'], ['enviando'], true) ? '<meta http-equiv="refresh" content="60">' : '');
+page_header('Campanha: ' . $c['nome'], 'campanhas');
 ?>
 <div class="head">
   <h1><?= e($c['nome']) ?> <?= badge($c['status']) ?></h1>
@@ -206,7 +208,7 @@ page_header('Campanha: ' . $c['nome'], 'campanhas', in_array($c['status'], ['env
     <?php if ($c['status'] === 'enviando' && $pendentes > 0 && $lote > 0): ?>
       · ritmo de até <?= $lote ?>/min<?= $limite > 0 ? ', limitado a ' . number_format($limite, 0, ',', '.') . ' contatos únicos a cada 24h' : '' ?>
     <?php endif; ?>
-    <?php if ($c['status'] === 'enviando'): ?> · página atualiza sozinha a cada minuto<?php endif; ?></p>
+    <?php if ($c['status'] === 'enviando'): ?> · atualizando automaticamente<?php endif; ?></p>
 </div>
 <?php endif; ?>
 
@@ -326,5 +328,25 @@ page_header('Campanha: ' . $c['nome'], 'campanhas', in_array($c['status'], ['env
   </table></div>
   <?= paginate($totalLista, $pg, $per, array_filter(['id' => $id, 'status' => $filtroStatus])) ?>
 </div>
+<?php endif; ?>
+<?php if (in_array($c['status'], ['enviando', 'agendada'], true)): ?>
+<script>
+(function () {
+  var assinatura = null, fd = new FormData();
+  fd.append('id', '<?= $id ?>'); fd.append('_csrf', '<?= e(csrf_token()) ?>');
+  function tick() {
+    fetch('fila_status.php', { method: 'POST', body: fd, credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d || !d.ok) return;
+        if (assinatura !== null && d.assinatura !== assinatura) { location.reload(); return; }
+        assinatura = d.assinatura;
+        if (d.status === 'enviando' || d.status === 'agendada') setTimeout(tick, 8000); else location.reload();
+      })
+      .catch(function () { setTimeout(tick, 15000); });
+  }
+  setTimeout(tick, 1500);
+})();
+</script>
 <?php endif; ?>
 <?php page_footer();

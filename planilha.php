@@ -399,8 +399,8 @@ if (is_post()) {
         db()->commit();
         @unlink(imp_path($id));
         log_event('info', "Envio por planilha \"{$st['nome']}\" ({$st['arquivo']}) iniciado por {$user['usuario']} com $total contatos");
-        flash('sucesso', "Envio confirmado para $total contato(s). As mensagens saem em lotes pelo envio automático, respeitando o limite da sua conta.");
-        redirect('campanha.php?id=' . $campId);
+        flash('sucesso', "Envio confirmado para $total contato(s). As primeiras mensagens já estão saindo; o restante segue em lotes, respeitando o limite da sua conta.");
+        redirecionar_e_processar('campanha.php?id=' . $campId);
     }
 
     if ($op === 'descartar') {
