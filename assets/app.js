@@ -13,11 +13,11 @@
     });
   });
   // Alertas: botão fechar e sumiço automático das mensagens curtas de sucesso
-  $$('.alert').forEach(function (a) {
+  $$('.alert, .alerta-flash').forEach(function (a) {
     var b = document.createElement('button'); b.type = 'button'; b.className = 'alert-x'; b.innerHTML = '&times;'; b.setAttribute('aria-label', 'Fechar');
     var close = function () { a.classList.add('saindo'); setTimeout(function () { a.parentNode && a.parentNode.removeChild(a); }, 250); };
     b.onclick = close; a.appendChild(b);
-    if (a.classList.contains('sucesso') && a.closest('.main') && a.textContent.length < 160) setTimeout(close, 7000);
+    if ((a.classList.contains('sucesso') || a.classList.contains('alerta-ok')) && a.closest('.app-main') && a.textContent.length < 160) setTimeout(close, 7000);
   });
   // Tema claro/escuro
   var tb = document.getElementById('themeBtn');

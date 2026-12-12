@@ -12,23 +12,10 @@ $email = (string)setting('priv_email', '');
 $site = (string)setting('priv_site', '');
 $atualizado = (string)setting('priv_atualizado', date('Y-m-d'));
 $contato = $email !== '' ? '<a href="mailto:' . e($email) . '">' . e($email) . '</a>' : 'respondendo a qualquer mensagem nossa no WhatsApp';
-?><!doctype html>
-<html lang="pt-BR">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Política de Privacidade · <?= e($empresa) ?></title>
-<link rel="stylesheet" href="assets/style.css?v=<?= e(APP_VERSION) ?>">
-<style>
-  .doc{max-width:820px;margin:0 auto;padding:40px 22px 60px;line-height:1.7}
-  .doc h1{font-size:30px;margin-bottom:4px}
-  .doc h2{font-size:18px;margin:30px 0 8px}
-  .doc p,.doc li{color:var(--text-2)}
-  .doc ul{padding-left:22px}
-</style>
-</head>
-<body>
-<main class="doc">
+?><?php es_head('Política de Privacidade', '<style>.doc{max-width:860px;margin:0 auto;padding:48px 22px 64px;line-height:1.7}.doc h1{font-size:clamp(30px,3vw,40px);margin-bottom:6px}.doc h2{font-size:20px;margin:32px 0 8px}.doc p,.doc li{color:var(--suave)}.doc ul{padding-left:22px}</style>', true); ?>
+<body class="site perfil-visitante">
+<?php topo_publico_es('privacidade'); ?>
+<div class="doc">
   <h1>Política de Privacidade</h1>
   <p class="muted small">Última atualização: <?= e(date('d/m/Y', strtotime($atualizado) ?: time())) ?></p>
 
@@ -80,6 +67,9 @@ $contato = $email !== '' ? '<a href="mailto:' . e($email) . '">' . e($email) . '
     Contato: <?= $contato ?></p>
 
   <p class="muted small" style="margin-top:36px">Podemos atualizar esta política. A versão vigente estará sempre disponível nesta página.</p>
-</main>
+</div>
+  </main>
+  <?= rodape_es(false) ?>
+</div>
 </body>
 </html>

@@ -67,12 +67,17 @@ $feitos = count(array_filter($passos, fn($p) => $p[2]));
 
 page_header('Painel', 'painel');
 ?>
-<section class="hero">
-  <h1>Olá, <?= e(explode(' ', $user['nome'])[0]) ?> 👋</h1>
-  <p>Acompanhe suas campanhas, a fila de envio e o desempenho das mensagens no WhatsApp.</p>
-  <div class="actions">
+<?php $mesesPt = ['', 'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+      $hh = (int)date('G'); $saud = $hh < 5 ? 'Boa noite' : ($hh < 12 ? 'Bom dia' : ($hh < 18 ? 'Boa tarde' : 'Boa noite')); ?>
+<section class="painel-hero">
+  <div class="painel-hero-texto">
+    <p class="painel-hero-data"><?= ucfirst($mesesPt[(int)date('n')]) ?> de <?= date('Y') ?> · Disparador WhatsApp</p>
+    <h1><?= e($saud) ?>, <?= e(explode(' ', $user['nome'])[0]) ?>!</h1>
+    <p>Acompanhe suas campanhas, a fila de envio e o desempenho das mensagens no WhatsApp.</p>
+  </div>
+  <div class="painel-hero-acoes">
     <a class="btn" href="campanhas.php?acao=nova"><?= icon('plus', 16) ?> Nova campanha</a>
-    <a class="btn sec" href="contatos.php?acao=importar"><?= icon('upload', 16) ?> Importar contatos</a>
+    <a class="btn sec" href="planilha.php"><?= icon('upload', 16) ?> Enviar por planilha</a>
     <a class="btn sec" href="conversas.php"><?= icon('conversas', 16) ?> Conversas</a>
   </div>
 </section>
