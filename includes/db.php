@@ -43,7 +43,7 @@ function setting_set(string $key, ?string $value): void
 }
 
 /** Versão atual da estrutura do banco. Aumente ao incluir uma nova migração abaixo. */
-const DB_VERSAO = 5;
+const DB_VERSAO = 6;
 
 /**
  * Aplica alterações de banco pendentes (para quem já tinha o sistema instalado).
@@ -89,6 +89,9 @@ function migrate(): void
             "ALTER TABLE conversas ADD COLUMN midia_arquivo VARCHAR(255) NULL AFTER midia_nome",
             "ALTER TABLE conversas ADD COLUMN midia_tamanho INT UNSIGNED NULL AFTER midia_arquivo",
         ],
+        6 => [
+            "ALTER TABLE campanha_mensagens ADD INDEX idx_tel (telefone)",
+        ],
     ];
     foreach ($migracoes as $v => $sqls) {
         if ($v <= $atual) {
@@ -98,8 +101,8 @@ function migrate(): void
             try {
                 db()->exec($sql);
             } catch (PDOException $e) {
-                // 1060 = coluna duplicada, 1050 = tabela já existe
-                if (!in_array((int)($e->errorInfo[1] ?? 0), [1060, 1050], true)) {
+                // 1060 = coluna duplicada, 1050 = tabela já existe, 1061 = índice já existe
+                if (!in_array((int)($e->errorInfo[1] ?? 0), [1060, 1050, 1061], true)) {
                     throw $e;
                 }
             }

@@ -35,16 +35,24 @@ if (is_post()) {
             flash('erro', 'Nenhum contato apto (com opt-in) para essa campanha.');
             redirect($self);
         }
+        $repetidos = fila_remover_repetidos($id);
+        $n -= $repetidos;
+        if ($n <= 0) {
+            q('DELETE FROM campanha_mensagens WHERE campanha_id = ?', [$id]);
+            flash('erro', 'Nenhum contato apto (com opt-in) para essa campanha.');
+            redirect($self);
+        }
         $agendada = $c['agendar_para'] && strtotime($c['agendar_para']) > time();
         q('UPDATE campanhas SET total = ?, status = ?, iniciado_em = ? WHERE id = ?', [
             $n, $agendada ? 'agendada' : 'enviando', $agendada ? null : date('Y-m-d H:i:s'), $id,
         ]);
-        log_event('info', "Campanha #$id \"{$c['nome']}\" iniciada por {$user['usuario']} com $n contatos");
+        log_event('info', "Campanha #$id \"{$c['nome']}\" iniciada por {$user['usuario']} com $n contatos" . ($repetidos ? " ($repetidos número(s) repetido(s) ignorado(s))" : ''));
+        $avisoRep = $repetidos ? " $repetidos número(s) repetido(s) na base foram ignorados para ninguém receber duas vezes." : '';
         if ($agendada) {
-            flash('sucesso', "Campanha agendada para " . fmt_dt($c['agendar_para']) . " com $n contatos.");
+            flash('sucesso', "Campanha agendada para " . fmt_dt($c['agendar_para']) . " com $n contatos." . $avisoRep);
             redirect($self);
         }
-        flash('sucesso', "Envio iniciado para $n contatos. As primeiras mensagens já estão saindo; acompanhe abaixo.");
+        flash('sucesso', "Envio iniciado para $n contatos. As primeiras mensagens já estão saindo; acompanhe abaixo." . $avisoRep);
         redirecionar_e_processar($self);
     }
 
@@ -72,6 +80,9 @@ if (is_post()) {
         $n = q("UPDATE campanha_mensagens m JOIN contatos ct ON ct.id = m.contato_id
                 SET m.status = 'pendente', m.tentativas = 0, m.erro = NULL, m.erro_codigo = NULL, m.wamid = NULL, m.falhou_em = NULL, m.atualizado_em = NOW()
                 WHERE m.campanha_id = ? AND m.status = 'falhou' AND ct.optout = 0 AND ct.optin = 1", [$id])->rowCount();
+        if ($n > 0) {
+            $n -= fila_remover_repetidos($id);
+        }
         if ($n > 0) {
             q("UPDATE campanhas SET status = 'enviando', concluido_em = NULL WHERE id = ?", [$id]);
         }

@@ -115,6 +115,15 @@ function phone_variants(string $p): array
     return array_values(array_unique($v));
 }
 
+/** Forma única do número (celular BR sempre com o nono dígito): 558588887777 e 5585988887777 viram a mesma chave. */
+function phone_chave(string $p): string
+{
+    if (str_starts_with($p, '55') && strlen($p) === 12 && in_array($p[4], ['6', '7', '8', '9'], true)) {
+        return substr($p, 0, 4) . '9' . substr($p, 4);
+    }
+    return $p;
+}
+
 function find_contact_by_phone(string $phone): ?array
 {
     $vars = phone_variants($phone);

@@ -103,6 +103,7 @@ CREATE TABLE IF NOT EXISTS campanha_mensagens (
   atualizado_em DATETIME NULL,
   UNIQUE KEY uk_campanha_contato (campanha_id, contato_id),
   INDEX idx_fila (campanha_id, status),
+  INDEX idx_tel (telefone),
   INDEX idx_wamid (wamid),
   INDEX idx_enviado (enviado_em),
   INDEX idx_contato (contato_id)

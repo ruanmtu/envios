@@ -107,6 +107,13 @@ function run_queue(int $maxSegundos = 50, bool $doCron = true): void
             $camps[$cid] = ['nome' => $k['template_nome'], 'idioma' => $k['template_idioma'], 'cfg' => json_decode((string)$k['config'], true) ?: []];
         }
         $camp = $camps[$cid];
+        // última verificação: esse número já recebeu? (contato duplicado, número com/sem 9, outra campanha)
+        $motivoRepetido = fila_ja_recebeu($mid, $cid, (string)$r['telefone'], (string)$camp['nome']);
+        if ($motivoRepetido !== null) {
+            q("UPDATE campanha_mensagens SET status = 'cancelada', erro_codigo = 'duplicado', erro = ?, atualizado_em = NOW() WHERE id = ?", [$motivoRepetido, $mid]);
+            out("Ignorado {$r['telefone']}: $motivoRepetido");
+            continue;
+        }
         $contato = ['nome' => $r['nome'], 'telefone' => $r['telefone']];
         foreach (campo_keys() as $k) {
             $contato[$k] = $r[$k];
@@ -167,6 +174,61 @@ function run_queue(int $maxSegundos = 50, bool $doCron = true): void
     }
     out("Enviadas: $enviados · Falhas: $falhas · Usados 24h: " . ($usados + $enviados) . ($limite > 0 ? "/$limite" : ''));
     finish_campaigns();
+}
+
+/**
+ * Diz se o número já recebeu (ou está recebendo) esta mensagem. Devolve o motivo ou null.
+ * Considera o número com e sem o nono dígito.
+ */
+function fila_ja_recebeu(int $mid, int $cid, string $telefone, string $template): ?string
+{
+    $vars = phone_variants($telefone);
+    $in = implode(',', array_fill(0, count($vars), '?'));
+    $mesma = q("SELECT id FROM campanha_mensagens
+                WHERE campanha_id = ? AND id <> ? AND telefone IN ($in)
+                  AND (wamid IS NOT NULL OR status IN ('processando','enviada','entregue','lida'))
+                LIMIT 1", array_merge([$cid, $mid], $vars))->fetchColumn();
+    if ($mesma) {
+        return 'Número repetido nesta campanha: já recebeu a mensagem, não foi enviada de novo';
+    }
+    $horas = max(0, min(720, (int)setting('bloquear_repetido_horas', '24')));
+    if ($horas > 0 && $template !== '') {
+        $outra = q("SELECT m.campanha_id FROM campanha_mensagens m JOIN campanhas k ON k.id = m.campanha_id
+                    WHERE m.id <> ? AND m.campanha_id <> ? AND m.telefone IN ($in) AND k.template_nome = ?
+                      AND m.wamid IS NOT NULL AND m.enviado_em >= (NOW() - INTERVAL $horas HOUR)
+                    LIMIT 1", array_merge([$mid, $cid], $vars, [$template]))->fetchColumn();
+        if ($outra) {
+            return "Já recebeu este mesmo template nas últimas {$horas}h (campanha #$outra)";
+        }
+    }
+    return null;
+}
+
+/**
+ * Tira da fila os números repetidos de uma campanha (mesmo número em contatos diferentes,
+ * com e sem o nono dígito). Fica só a primeira ocorrência. Devolve quantos foram ignorados.
+ */
+function fila_remover_repetidos(int $cid): int
+{
+    $vistos = [];
+    foreach (q("SELECT telefone FROM campanha_mensagens WHERE campanha_id = ? AND status <> 'pendente' AND status <> 'cancelada'", [$cid])->fetchAll() as $r) {
+        $vistos[phone_chave((string)$r['telefone'])] = true;
+    }
+    $repetidos = [];
+    foreach (q("SELECT id, telefone FROM campanha_mensagens WHERE campanha_id = ? AND status = 'pendente' ORDER BY id", [$cid])->fetchAll() as $r) {
+        $chave = phone_chave((string)$r['telefone']);
+        if (isset($vistos[$chave])) {
+            $repetidos[] = (int)$r['id'];
+        } else {
+            $vistos[$chave] = true;
+        }
+    }
+    foreach (array_chunk($repetidos, 500) as $lote) {
+        $in = implode(',', array_fill(0, count($lote), '?'));
+        q("UPDATE campanha_mensagens SET status = 'cancelada', erro_codigo = 'duplicado',
+             erro = 'Número repetido na lista: enviado só uma vez', atualizado_em = NOW() WHERE id IN ($in)", $lote);
+    }
+    return count($repetidos);
 }
 
 function finish_campaigns(): void

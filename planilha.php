@@ -467,6 +467,7 @@ if (is_post()) {
             $insMsg->execute([$campId, $ctId, $telEnvio, mb_substr($nomeContato, 0, 150), json_encode($it['valores'], JSON_UNESCAPED_UNICODE)]);
             $total += $insMsg->rowCount();
         }
+        $total -= fila_remover_repetidos($campId);
         q('UPDATE campanhas SET total = ? WHERE id = ?', [$total, $campId]);
         db()->commit();
         @unlink(imp_path($id));

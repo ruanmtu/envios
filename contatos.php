@@ -34,7 +34,8 @@ if (is_post()) {
             flash('erro', 'Informe a origem do opt-in (ex.: formulário do site, cadastro na loja).');
             redirect($back);
         }
-        $dup = q('SELECT id FROM contatos WHERE telefone = ? AND id <> ?', [$tel, $id])->fetchColumn();
+        $varsTel = phone_variants($tel);
+        $dup = q('SELECT id FROM contatos WHERE telefone IN (' . implode(',', array_fill(0, count($varsTel), '?')) . ') AND id <> ?', array_merge($varsTel, [$id]))->fetchColumn();
         if ($dup) {
             flash('erro', 'Já existe um contato com esse telefone.');
             redirect('contatos.php?acao=editar&id=' . (int)$dup);
@@ -231,8 +232,7 @@ if (is_post()) {
                 $vals[$k] = mb_substr($col($cols, $k), 0, 255);
             }
 
-            $sel->execute([$tel]);
-            $ex = $sel->fetch();
+            $ex = find_contact_by_phone($tel);
             if ($ex) {
                 $keepOptin = (int)$ex['optout'] === 1; // respeita quem pediu para sair
                 if ($keepOptin) {

@@ -79,6 +79,7 @@ if (is_post()) {
         setting_set('limite_diario', (string)max(0, (int)post('limite_diario')));
         setting_set('lote_por_minuto', (string)max(1, min(500, (int)post('lote_por_minuto'))));
         setting_set('intervalo_ms', (string)max(0, min(5000, (int)post('intervalo_ms'))));
+        setting_set('bloquear_repetido_horas', (string)max(0, min(720, (int)post('bloquear_repetido_horas'))));
         setting_set('palavras_optout', mb_substr(post('palavras_optout'), 0, 500) ?: 'PARAR,SAIR');
         setting_set('optout_resposta', mb_substr(trim((string)($_POST['optout_resposta'] ?? '')), 0, 1000));
         flash('sucesso', 'Configurações de envio salvas.');
@@ -267,6 +268,9 @@ page_header('Configurações', 'configuracoes');
         <div class="help">Em hospedagem compartilhada, 30 a 60 é o recomendado.</div></div>
       <div><label>Intervalo entre mensagens (ms)</label><input type="number" name="intervalo_ms" min="0" max="5000" value="<?= e(setting('intervalo_ms', '300')) ?>"></div>
     </div>
+    <label>Não reenviar o mesmo template ao mesmo número por (horas)</label>
+    <input type="number" name="bloquear_repetido_horas" min="0" max="720" value="<?= e(setting('bloquear_repetido_horas', '24')) ?>" style="max-width:180px">
+    <div class="help">Números repetidos dentro da mesma campanha <strong>sempre</strong> recebem uma vez só (inclusive com e sem o 9). Aqui você também evita que alguém receba o mesmo template de novo em outra campanha dentro desse prazo. 0 = só dentro da mesma campanha.</div>
     <label>Palavras de descadastro</label>
     <input type="text" name="palavras_optout" value="<?= e(setting('palavras_optout', 'PARAR,SAIR,STOP,CANCELAR,DESCADASTRAR')) ?>">
     <div class="help">Separadas por vírgula. Se o contato responder exatamente uma delas, ele sai das campanhas.</div>
