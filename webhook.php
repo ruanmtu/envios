@@ -121,11 +121,8 @@ foreach (($payload['entry'] ?? []) as $entry) {
                 'text' => (string)($msg['text']['body'] ?? ''),
                 'button' => (string)($msg['button']['text'] ?? ''),
                 'interactive' => (string)($msg['interactive']['button_reply']['title'] ?? ($msg['interactive']['list_reply']['title'] ?? '[interativo]')),
-                'image' => '[Imagem] ' . ($msg['image']['caption'] ?? ''),
-                'video' => '[Vídeo] ' . ($msg['video']['caption'] ?? ''),
-                'document' => '[Documento] ' . ($msg['document']['filename'] ?? ''),
-                'audio' => '[Áudio]',
-                'sticker' => '[Figurinha]',
+                'image', 'video', 'document' => (string)($msg[$tipo]['caption'] ?? ''),
+                'audio', 'sticker' => '',
                 'location' => '[Localização]',
                 'contacts' => '[Contato compartilhado]',
                 'reaction' => '[Reação] ' . ($msg['reaction']['emoji'] ?? ''),
@@ -137,9 +134,14 @@ foreach (($payload['entry'] ?? []) as $entry) {
             if ($contato) {
                 q('UPDATE contatos SET ultima_interacao = ? WHERE id = ?', [$quando, $contato['id']]);
             }
-            $ins = q('INSERT IGNORE INTO conversas (contato_id, telefone, direcao, nome_perfil, tipo, texto, wamid, lida, criado_em)
-                      VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)', [
-                $contato['id'] ?? null, $contato['telefone'] ?? $from, 'entrada', $perfil ?: null, $tipo, trim($texto), $wamid, $quando,
+            $midia = in_array($tipo, ['image', 'video', 'document', 'audio', 'sticker'], true) ? ($msg[$tipo] ?? []) : [];
+            $ins = q('INSERT IGNORE INTO conversas (contato_id, telefone, direcao, nome_perfil, tipo, texto, midia_id, midia_mime, midia_nome, wamid, lida, criado_em)
+                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)', [
+                $contato['id'] ?? null, $contato['telefone'] ?? $from, 'entrada', $perfil ?: null, $tipo, trim($texto),
+                isset($midia['id']) ? (string)$midia['id'] : null,
+                isset($midia['mime_type']) ? mb_substr((string)$midia['mime_type'], 0, 100) : null,
+                isset($midia['filename']) ? mb_substr((string)$midia['filename'], 0, 255) : null,
+                $wamid, $quando,
             ]);
             if ($ins->rowCount() === 0) {
                 continue; // notificação repetida

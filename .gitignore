@@ -2,3 +2,4 @@ includes/config.php
 includes/install.lock
 .DS_Store
 includes/importacoes/
+includes/midias/

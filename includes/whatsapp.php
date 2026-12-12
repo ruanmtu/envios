@@ -106,6 +106,80 @@ class WhatsApp
         ]);
     }
 
+    /** Envia um arquivo para a Meta e devolve o id da mídia (para mandar em seguida). */
+    public function uploadMedia(string $path, string $mime, string $nome = 'arquivo'): array
+    {
+        $ch = curl_init('https://graph.facebook.com/' . $this->version . '/' . $this->phoneId . '/media');
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 120,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_POST => true,
+            CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $this->token],
+            CURLOPT_POSTFIELDS => [
+                'messaging_product' => 'whatsapp',
+                'type' => $mime,
+                'file' => new CURLFile($path, $mime, $nome),
+            ],
+        ]);
+        $raw = curl_exec($ch);
+        $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        $cerr = curl_error($ch);
+        curl_close($ch);
+        if ($raw === false) {
+            return ['ok' => false, 'status' => 0, 'data' => [], 'error' => ['code' => 'rede', 'message' => 'Falha de conexão com a Meta: ' . $cerr]];
+        }
+        $data = json_decode((string)$raw, true) ?: [];
+        if ($status >= 200 && $status < 300 && !empty($data['id'])) {
+            return ['ok' => true, 'status' => $status, 'data' => $data, 'error' => null];
+        }
+        $err = $data['error'] ?? [];
+        return ['ok' => false, 'status' => $status, 'data' => $data, 'error' => ['code' => (string)($err['code'] ?? $status), 'message' => (string)($err['error_data']['details'] ?? ($err['message'] ?? 'HTTP ' . $status))]];
+    }
+
+    /** Envia imagem, vídeo, áudio, documento ou figurinha já enviada para a Meta (pelo id). */
+    public function sendMedia(string $to, string $tipo, string $mediaId, string $legenda = '', string $nomeArquivo = ''): array
+    {
+        $obj = ['id' => $mediaId];
+        if ($legenda !== '' && in_array($tipo, ['image', 'video', 'document'], true)) {
+            $obj['caption'] = mb_substr($legenda, 0, 1024);
+        }
+        if ($tipo === 'document' && $nomeArquivo !== '') {
+            $obj['filename'] = mb_substr($nomeArquivo, 0, 240);
+        }
+        return $this->request('POST', $this->phoneId . '/messages', [
+            'messaging_product' => 'whatsapp',
+            'recipient_type' => 'individual',
+            'to' => $to,
+            'type' => $tipo,
+            $tipo => $obj,
+        ]);
+    }
+
+    /** Baixa uma mídia recebida (id do webhook) e devolve o conteúdo binário. */
+    public function downloadMedia(string $mediaId): array
+    {
+        $info = $this->request('GET', $mediaId);
+        if (!$info['ok'] || empty($info['data']['url'])) {
+            return ['ok' => false, 'error' => $info['error'] ?? ['code' => '?', 'message' => 'Mídia não encontrada']];
+        }
+        $ch = curl_init((string)$info['data']['url']);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 120,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $this->token],
+            CURLOPT_USERAGENT => 'Mozilla/5.0 (Disparador WhatsApp)',
+        ]);
+        $bin = curl_exec($ch);
+        $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        curl_close($ch);
+        if ($bin === false || $status >= 400) {
+            return ['ok' => false, 'error' => ['code' => (string)$status, 'message' => 'Não foi possível baixar a mídia']];
+        }
+        return ['ok' => true, 'bin' => $bin, 'mime' => (string)($info['data']['mime_type'] ?? 'application/octet-stream'), 'tamanho' => (int)($info['data']['file_size'] ?? strlen($bin))];
+    }
+
     public function phoneInfo(): array
     {
         return $this->request('GET', $this->phoneId, null, [
