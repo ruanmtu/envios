@@ -109,6 +109,19 @@ if (is_post()) {
         redirect('configuracoes.php#webhook');
     }
 
+    if ($op === 'rodar_fila') {
+        $GLOBALS['fila_log'] = [];
+        $ini = microtime(true);
+        try {
+            fila_executar(25, false);
+        } catch (Throwable $ex) {
+            out('Erro: ' . $ex->getMessage());
+        }
+        $log = $GLOBALS['fila_log'] ?: ['Nada a fazer.'];
+        flash('info', "Fila executada em " . number_format(microtime(true) - $ini, 1, ',', '.') . " s:\n" . implode("\n", $log));
+        redirect('configuracoes.php#cron');
+    }
+
     if ($op === 'nova_chave_cron') {
         setting_set('cron_chave', bin2hex(random_bytes(20)));
         flash('aviso', 'Nova chave do Cron gerada. Se você usa o Cron por URL, atualize o link.');
@@ -223,8 +236,24 @@ page_header('Configurações', 'configuracoes');
     <dt>Última execução</dt><dd><?= $cronUltima ? e(fmt_dt($cronUltima)) . ((time() - strtotime($cronUltima)) > 300 ? ' <span class="badge vermelho">atrasado</span>' : ' <span class="badge verde">ok</span>') : '<span class="badge vermelho">nunca rodou</span>' ?></dd>
   </dl>
   <p class="help">Se o hPanel pedir só o caminho relativo, use algo como <code>domains/SEUDOMINIO/public_html/cron/enviar.php</code>. A URL alternativa serve para serviços externos de cron. Mantenha a chave em segredo.</p>
-  <form method="post" data-confirm="Gerar nova chave do Cron?" style="margin-top:8px">
-    <?= csrf_field() ?><input type="hidden" name="op" value="nova_chave_cron"><button class="btn sec sm" type="submit">Gerar nova chave</button></form>
+  <?php
+    $imediato = function_exists('litespeed_finish_request') || function_exists('fastcgi_finish_request');
+    $loteMin = (int)setting('lote_por_minuto', '30');
+    $pend = (int)q("SELECT COUNT(*) FROM campanha_mensagens m JOIN campanhas c ON c.id = m.campanha_id WHERE m.status = 'pendente' AND c.status = 'enviando'")->fetchColumn();
+    $env1 = (int)q('SELECT COUNT(*) FROM campanha_mensagens WHERE enviado_em >= (NOW() - INTERVAL 60 SECOND)')->fetchColumn();
+  ?>
+  <h2 style="margin-top:20px">Diagnóstico do envio</h2>
+  <dl class="kv small">
+    <dt>Envio imediato ao iniciar</dt><dd><?= $imediato ? '<span class="badge verde">ativo</span> o 1º lote sai no mesmo instante em que você confirma' : '<span class="badge amarelo">indisponível</span> o envio começa na próxima execução do Cron (até 1 min)' ?></dd>
+    <dt>Ritmo configurado</dt><dd>até <?= nf($loteMin) ?> mensagens por minuto <span class="muted">(ajuste em "4. Regras de envio")</span></dd>
+    <dt>Enviadas no último minuto</dt><dd><?= nf($env1) ?></dd>
+    <dt>Na fila agora</dt><dd><?= nf($pend) ?></dd>
+    <dt>Servidor PHP</dt><dd><?= e(PHP_SAPI) ?> · PHP <?= e(PHP_VERSION) ?></dd>
+  </dl>
+  <div class="actions" style="margin-top:12px">
+    <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="op" value="rodar_fila"><button class="btn sm" type="submit">Executar a fila agora</button></form>
+    <form method="post" class="inline" data-confirm="Gerar nova chave do Cron?"><?= csrf_field() ?><input type="hidden" name="op" value="nova_chave_cron"><button class="btn sec sm" type="submit">Gerar nova chave</button></form>
+  </div>
 </div>
 
 <div class="card">
