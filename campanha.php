@@ -224,8 +224,13 @@ page_header('Campanha: ' . $c['nome'], 'campanhas');
       · ritmo de até <?= $lote ?>/min<?= $limite > 0 ? ', limitado a ' . number_format($limite, 0, ',', '.') . ' contatos únicos a cada 24h' : '' ?>
     <?php endif; ?>
     <?php if ($c['status'] === 'enviando'): ?> · atualizando automaticamente<?php endif; ?></p>
+  <?php if (in_array($c['status'], ['enviando', 'agendada'], true) && $pendentes > 0 && ($prev = limite_previsao($pendentes))): ?>
+    <p class="small" style="margin:8px 0 0"><?= icon('clock', 14) ?> Previsão de término: <strong><?= e(quando($prev)) ?></strong><?= limite_status()['disponivel'] < $pendentes ? ' · o restante espera as vagas do limite de 24h voltarem (veja o contador abaixo)' : '' ?></p>
+  <?php endif; ?>
 </div>
 <?php endif; ?>
+
+<?php if (in_array($c['status'], ['rascunho', 'agendada', 'enviando', 'pausada'], true)) echo limite_widget('Limite de envios agora'); ?>
 
 <?php if ($enviadas > 0): ?>
 <div class="card">

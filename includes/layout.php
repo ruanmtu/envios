@@ -236,6 +236,9 @@ function page_header(string $title, string $active = '', string $extraHead = '')
       <div class="topo-direita">
         <a class="topo-acao topo-status <?= $apiOk ? 'ok' : 'off' ?>" href="<?= $ehAdmin ? 'configuracoes.php' : '#' ?>" title="API da Meta <?= $apiOk ? 'conectada' : 'pendente' ?>"><span class="status-ponto" aria-hidden="true"></span><span>API <?= $apiOk ? 'conectada' : 'pendente' ?></span></a>
         <a class="topo-acao topo-status <?= $cronOk ? 'ok' : 'off' ?>" href="<?= $ehAdmin ? 'configuracoes.php#cron' : '#' ?>" title="Envio automático <?= $cronOk ? 'ativo' : 'parado' ?>"><span class="status-ponto" aria-hidden="true"></span><span>Envio <?= $cronOk ? 'ativo' : 'parado' ?></span></a>
+        <?php if ($u && ($ls = limite_status())['limite'] > 0): $lsProx = $ls['minutos'][0] ?? null; ?>
+        <a class="topo-acao topo-status lim-chip <?= $ls['disponivel'] <= 0 ? 'zero' : 'ok' ?>" href="index.php#limite" title="<?= $lsProx ? e('+' . $lsProx[1] . ' vaga(s) voltam ' . $lsProx[3] . ' às ' . $lsProx[2] . ' (a Meta conta 24h corridas a partir de cada envio)') : 'Todas as vagas do limite de 24h estão livres' ?>"><span class="status-ponto" aria-hidden="true"></span><span><?= $ls['disponivel'] > 0 ? nf($ls['disponivel']) . ' vagas' : 'Volta ' . e($lsProx[2] ?? '') ?></span></a>
+        <?php endif; ?>
         <a class="topo-caixa" href="conversas.php" aria-label="Conversas<?= $naoLidas ? ': ' . $naoLidas . ' novas' : '' ?>"><?= es_icone('whatsapp', 20) ?><?php if ($naoLidas): ?><span class="sino-bolha"><?= $naoLidas ?></span><?php endif; ?></a>
         <?php if ($u): ?>
         <details class="menu-drop menu-conta">

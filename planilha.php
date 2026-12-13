@@ -665,7 +665,9 @@ page_header('Envio por planilha', 'planilha');
   <?php $limite = (int)setting('limite_diario', '250'); $nv = count($res['validas']); ?>
   <p style="margin-top:0">Serão enviadas <strong><?= nf($nv) ?></strong> mensagem(ns) com o modelo <strong><?= e($tpl['nome']) ?></strong>.
     O envio acontece em lotes pelo envio automático<?= $limite > 0 ? ', com até ' . nf($limite) . ' contatos a cada 24h' : '' ?>; erros temporários são tentados de novo sozinhos.</p>
-  <?php if ($limite > 0 && $nv > $limite): ?><p class="help">O que passar do limite continua na fila e sai automaticamente nos dias seguintes.</p><?php endif; ?>
+  <?php if ($limite > 0 && $nv > 0): $lsP = limite_status(); $prevP = limite_previsao($nv); ?>
+    <p class="help"><?= icon('zap', 14) ?> Vagas livres agora: <strong><?= nf($lsP['disponivel']) ?> de <?= nf($limite) ?></strong><?= $prevP ? ' · previsão de término: <strong>' . e(quando($prevP)) . '</strong>' : '' ?><?= $nv > $lsP['disponivel'] ? '. O que passar das vagas livres espera na fila e sai sozinho conforme elas voltam (24h corridas após cada envio).' : '.' ?></p>
+  <?php endif; ?>
   <form method="post" data-confirm="Confirmar o envio para <?= $nv ?> contato(s)? Cada mensagem é cobrada pela Meta.">
     <?= csrf_field() ?><input type="hidden" name="op" value="confirmar"><input type="hidden" name="id" value="<?= e($id) ?>">
     <button class="btn" type="submit" <?= ($nv === 0 || $res['erros_mapa']) ? 'disabled' : '' ?>><?= icon('campanhas', 16) ?> Confirmar e iniciar envio (<?= nf($nv) ?>)</button>

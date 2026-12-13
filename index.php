@@ -6,7 +6,6 @@ $isAdmin = $user['perfil'] === 'admin';
 
 $aptos = (int)q('SELECT COUNT(*) FROM contatos WHERE optin = 1 AND optout = 0')->fetchColumn();
 $totalContatos = (int)q('SELECT COUNT(*) FROM contatos')->fetchColumn();
-$usados24h = (int)q('SELECT COUNT(DISTINCT telefone) FROM campanha_mensagens WHERE wamid IS NOT NULL AND enviado_em >= (NOW() - INTERVAL 24 HOUR)')->fetchColumn();
 $limite = (int)setting('limite_diario', '250');
 $naFila = (int)q("SELECT COUNT(*) FROM campanha_mensagens m JOIN campanhas c ON c.id = m.campanha_id
                   WHERE m.status = 'pendente' AND c.status IN ('enviando','agendada')")->fetchColumn();
@@ -110,16 +109,12 @@ page_header('Painel', 'painel');
 
 <div class="grid">
   <a class="stat" href="contatos.php?situacao=aptos"><div class="ico"><?= icon('contatos', 20) ?></div><div class="n"><?= nf($aptos) ?></div><div class="l">Contatos aptos (com opt-in)</div><div class="sub">de <?= nf($totalContatos) ?> cadastrados</div></a>
-  <div class="stat c3">
-    <div class="ico"><?= icon('zap', 20) ?></div>
-    <div class="n"><?= nf($usados24h) ?><span class="muted" style="font-size:16px;font-weight:600"> / <?= $limite > 0 ? nf($limite) : '∞' ?></span></div>
-    <div class="l">Alcançados nas últimas 24h</div>
-    <?php if ($limite > 0): ?><div class="progress" style="margin-top:10px"><div style="width:<?= min(100, (int)round($usados24h / max(1, $limite) * 100)) ?>%"></div></div><?php endif; ?>
-  </div>
   <div class="stat c4"><div class="ico"><?= icon('clock', 20) ?></div><div class="n"><?= nf($naFila) ?></div><div class="l">Mensagens na fila</div>
-    <?php if ($naFila > 0 && $limite > 0): ?><div class="sub">≈ <?= max(1, (int)ceil($naFila / $limite)) ?> dia(s) para concluir no limite atual</div><?php endif; ?></div>
+    <?php if ($naFila > 0 && ($prev = limite_previsao($naFila))): ?><div class="sub">Termina por volta de <?= e(quando($prev)) ?></div><?php endif; ?></div>
   <a class="stat c2" href="conversas.php"><div class="ico"><?= icon('reply', 20) ?></div><div class="n"><?= nf($respostas7) ?></div><div class="l">Contatos que responderam (7 dias)</div></a>
 </div>
+
+<?= limite_widget() ?>
 
 <div class="cols">
   <div>

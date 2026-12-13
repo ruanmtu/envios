@@ -284,13 +284,13 @@ if ($acao === 'nova') {
       });
       // Contagem do público
       var n = document.getElementById('publico-n'), av = document.getElementById('publico-aviso');
-      var limite = <?= (int)setting('limite_diario', '250') ?>;
+      var limite = <?= (int)setting('limite_diario', '250') ?>, livres = <?= (int)min(PHP_INT_MAX >> 1, limite_status()['disponivel']) ?>;
       function publico() {
         var q = 'campanhas.php?acao=publico&tag=' + encodeURIComponent(document.getElementById('filtro_tag').value) + '&excluir=' + encodeURIComponent(document.getElementById('excluir_tag').value);
         n.style.opacity = .4;
         fetch(q, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
           n.style.opacity = 1; n.textContent = d.total.toLocaleString('pt-BR');
-          av.textContent = limite > 0 && d.total > limite ? 'Acima do limite de ' + limite.toLocaleString('pt-BR') + ' contatos/24h: o envio será dividido em cerca de ' + Math.ceil(d.total / limite) + ' dias.' : '';
+          av.textContent = limite > 0 && d.total > limite ? 'Acima do limite de ' + limite.toLocaleString('pt-BR') + ' contatos/24h: o envio será dividido em cerca de ' + Math.ceil(d.total / limite) + ' dias.' : (limite > 0 && d.total > livres ? 'Agora há ' + livres.toLocaleString('pt-BR') + ' vagas livres no limite de 24h; o restante sai conforme as vagas voltam (veja o contador no Painel).' : '');
         }).catch(function () { n.style.opacity = 1; });
       }
       document.getElementById('filtro_tag').addEventListener('change', publico);
