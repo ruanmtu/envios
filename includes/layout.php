@@ -158,6 +158,10 @@ function page_header(string $title, string $active = '', string $extraHead = '')
         </div>
         <a href="<?= $u && $u['perfil'] === 'admin' ? 'configuracoes.php' : '#' ?>" class="chip <?= $apiOk ? 'ok' : 'off' ?>" data-tip="<?= $apiOk ? 'O painel está conectado ao WhatsApp da Meta' : 'Falta informar o token e o número em Configurações' ?>"><span class="dot"></span>API <?= $apiOk ? 'conectada' : 'pendente' ?></a>
         <a href="<?= $u && $u['perfil'] === 'admin' ? 'configuracoes.php#cron' : '#' ?>" class="chip <?= $cronOk ? 'ok' : 'off' ?>" data-tip="<?= $cronOk ? 'A fila de mensagens está sendo processada a cada minuto' : 'O Cron Job não rodou nos últimos 5 minutos: as campanhas ficam paradas' ?>"><span class="dot"></span>Envio automático <?= $cronOk ? 'ativo' : 'parado' ?></a>
+        <?php if ($u && ($ls = limite_status())['limite'] > 0):
+            $lsProx = $ls['minutos'][0] ?? null; ?>
+        <a href="index.php#limite" class="chip lim-chip <?= $ls['disponivel'] <= 0 ? 'zero' : '' ?>" data-tip="<?= $lsProx ? e('+' . $lsProx[1] . ' vaga(s) voltam ' . $lsProx[3] . ' às ' . $lsProx[2] . '. A Meta conta 24h corridas a partir de cada envio.') : 'Todas as vagas do limite de 24h estão livres' ?>"><span class="dot"></span><?= $ls['disponivel'] > 0 ? nf($ls['disponivel']) . ' vagas livres' : 'Limite atingido · volta ' . e($lsProx[2] ?? '') ?></a>
+        <?php endif; ?>
         <button type="button" class="icon-btn" id="themeBtn" title="Alternar tema claro/escuro" aria-label="Alternar tema"><span class="i-dark"><?= icon('moon', 17) ?></span><span class="i-light"><?= icon('sun', 17) ?></span></button>
         <?php if ($u): ?><a href="conta.php" class="avatar sm" title="<?= e($u['nome']) ?>"><?= e($iniciais) ?></a><?php endif; ?>
       </div>

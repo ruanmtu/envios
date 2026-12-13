@@ -243,6 +243,9 @@ if ($acao === 'nova') {
           <div><span>Nome</span><strong id="rv-nome">—</strong></div>
           <div><span>Público</span><strong id="rv-publico">—</strong></div>
           <div><span>Quando</span><strong id="rv-quando">Ao clicar em "Iniciar envio"</strong></div>
+          <?php $lsR = limite_status(); if ($lsR['limite'] > 0): ?>
+          <div><span>Vagas livres agora</span><strong><?= nf($lsR['disponivel']) ?> de <?= nf($lsR['limite']) ?><?= $lsR['minutos'] ? ' · +' . nf($lsR['minutos'][0][1]) . ' ' . e($lsR['minutos'][0][3]) . ' às ' . e($lsR['minutos'][0][2]) : '' ?></strong></div>
+          <?php endif; ?>
         </div>
         <div class="actions"><button class="btn" type="submit"><?= icon('check', 16) ?> Criar campanha (rascunho)</button></div>
         <p class="help">Fique tranquilo: nada é enviado agora. Na próxima tela você envia um teste para o seu número e só então inicia o envio.</p>

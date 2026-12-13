@@ -193,7 +193,7 @@ $agendadoFuturo = $c['agendar_para'] && strtotime($c['agendar_para']) > time();
   <div class="next <?= $cronOk ? 'azul' : 'vermelho' ?>"><span class="nx-ico"><?= $cronOk ? '<span class="pulse-dot"></span>' : icon('alert', 22) ?></span>
     <div class="nx-t"><strong><?= $cronOk ? 'Enviando agora' : 'Envio travado: o envio automático está parado' ?></strong>
       <p><?= $cronOk
-        ? nf($pendentes) . ' mensagem(ns) na fila. ' . ($pendentes > 0 ? 'Previsão: cerca de ' . ($minutos < 60 ? $minutos . ' min' : round($minutos / 60, 1) . ' h') . ($limite > 0 && $pendentes > $limite ? ', ou mais dias por causa do limite diário de ' . nf($limite) . ' contatos' : '') . '. ' : '') . 'Esta página se atualiza sozinha a cada minuto.'
+        ? nf($pendentes) . ' mensagem(ns) na fila. ' . ($pendentes > 0 && ($prev = limite_previsao($pendentes)) ? 'Previsão de término: <b>' . e(quando($prev)) . '</b>' . (limite_status()['disponivel'] < $pendentes ? ' (o restante espera as vagas do limite de 24h voltarem; veja o contador abaixo)' : '') . '. ' : '') . 'Esta página se atualiza sozinha a cada 15 segundos.'
         : 'As mensagens só saem quando o Cron Job roda a cada minuto. Última execução: ' . e($cronUlt ? tempo_relativo($cronUlt) : 'nunca') . '.' ?></p></div></div>
 <?php elseif ($c['status'] === 'pausada'): ?>
   <div class="next amarelo"><span class="nx-ico"><?= icon('pause', 22) ?></span>
@@ -207,6 +207,8 @@ $agendadoFuturo = $c['agendar_para'] && strtotime($c['agendar_para']) > time();
   <div class="next vermelho"><span class="nx-ico"><?= icon('x', 22) ?></span>
     <div class="nx-t"><strong>Campanha cancelada</strong><p>As mensagens que estavam na fila não foram enviadas. Para enviar de novo, use "Duplicar".</p></div></div>
 <?php endif; ?>
+
+<?php if (in_array($c['status'], ['rascunho', 'agendada', 'enviando', 'pausada'], true)) echo limite_widget('Limite de envios agora'); ?>
 
 <div class="grid g6">
   <div class="stat"><div class="ico"><?= icon('contatos', 20) ?></div><div class="n"><?= nf($c['status'] === 'rascunho' ? $elegiveis : $total) ?></div><div class="l"><?= $c['status'] === 'rascunho' ? 'Contatos aptos agora' : 'Destinatários' ?></div></div>
