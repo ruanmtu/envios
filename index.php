@@ -76,7 +76,7 @@ page_header('Painel', 'painel');
   </div>
   <div class="painel-hero-acoes">
     <a class="btn" href="campanhas.php?acao=nova"><?= icon('plus', 16) ?> Nova campanha</a>
-    <a class="btn sec" href="planilha.php"><?= icon('upload', 16) ?> Enviar por planilha</a>
+    <a class="btn sec" href="contatos.php?acao=importar"><?= icon('upload', 16) ?> Importar contatos</a>
     <a class="btn sec" href="conversas.php"><?= icon('conversas', 16) ?> Conversas</a>
   </div>
 </section>

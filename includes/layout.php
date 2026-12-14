@@ -124,7 +124,6 @@ function menu_lateral_painel(?array $u, int $naoLidas): array
         '' => [['painel', 'inicio', 'Visão geral', 'index.php']],
         'Envios' => [
             ['campanhas', 'enviar', 'Campanhas', 'campanhas.php'],
-            ['planilha', 'questoes', 'Envio por planilha', 'planilha.php'],
             ['conversas', 'whatsapp', 'Conversas', 'conversas.php', $naoLidas],
         ],
         'Base' => [
@@ -334,7 +333,7 @@ function topo_publico_es(string $ativo): void
 function rodape_es(bool $ehAdmin = false): string
 {
     $cols = [
-        'Links rápidos' => [['inicio', 'Visão geral', 'index.php'], ['enviar', 'Campanhas', 'campanhas.php'], ['questoes', 'Envio por planilha', 'planilha.php'], ['whatsapp', 'Conversas', 'conversas.php']],
+        'Links rápidos' => [['inicio', 'Visão geral', 'index.php'], ['enviar', 'Campanhas', 'campanhas.php'], ['usuarios', 'Importar contatos', 'contatos.php?acao=importar'], ['whatsapp', 'Conversas', 'conversas.php']],
         'Ferramentas' => array_values(array_filter([['usuarios', 'Contatos', 'contatos.php'], ['pasta', 'Templates', 'templates.php'], $ehAdmin ? ['config', 'Configurações', 'configuracoes.php'] : ['usuario', 'Minha conta', 'conta.php']])),
         'Suporte' => array_values(array_filter([['escudo', 'Política de privacidade', 'privacidade.php'], ['link', 'WhatsApp Manager', 'https://business.facebook.com/wa/manage/home/'], $ehAdmin ? ['grafico', 'Logs do sistema', 'logs.php'] : null])),
     ];

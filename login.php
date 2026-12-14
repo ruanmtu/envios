@@ -26,7 +26,7 @@ if (is_post()) {
       <p class="auth-arte-titulo">Bom te ver de novo.</p>
       <ul>
         <li><span><?= es_icone('check', 15) ?></span>Campanhas pela API oficial do WhatsApp</li>
-        <li><span><?= es_icone('check', 15) ?></span>Envio por planilha com prévia de cada mensagem</li>
+        <li><span><?= es_icone('check', 15) ?></span>Importação de contatos por planilha, separados por tag</li>
         <li><span><?= es_icone('check', 15) ?></span>Respostas dos alunos e relatórios em tempo real</li>
       </ul>
     </div>

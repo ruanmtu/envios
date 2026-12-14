@@ -131,6 +131,10 @@ if (is_post()) {
             flash('erro', 'Informe a origem do opt-in desses contatos.');
             redirect($back);
         }
+        if ($tagExtra === '') {
+            flash('erro', 'Informe a tag desses contatos. Ela é obrigatória para separar cada lista e enviar campanhas só para ela. Nenhum contato foi salvo.');
+            redirect($back);
+        }
         $f = $_FILES['arquivo'] ?? null;
         if (!$f || ($f['error'] ?? 1) !== UPLOAD_ERR_OK) {
             flash('erro', 'Selecione um arquivo CSV válido.');
@@ -451,15 +455,17 @@ if ($acao === 'importar') {
       <?php $hdrEx = ['nome', 'telefone', 'tags']; for ($i = 1; $i <= CAMPOS_TOTAL; $i++) { $hdrEx[] = campo_slug($i) ?? 'campo' . $i; } ?>
       <p><code><?= e(implode(';', $hdrEx)) ?></code></p>
       <p class="muted small">Os campos extras podem vir com o nome padrão (<code>campo1</code> … <code>campo10</code>) ou com o nome que você deu a eles em Configurações (ex.: <code>cargo</code>). Use só as colunas que precisar, em qualquer ordem.</p>
-      <p class="muted small">Só a coluna <strong>telefone</strong> é obrigatória. Números já cadastrados são atualizados, e quem pediu para sair continua descadastrado.</p>
+      <p class="muted small">Na planilha, só a coluna <strong>telefone</strong> é obrigatória; no formulário, a <strong>tag</strong> também é. Números já cadastrados são atualizados, e quem pediu para sair continua descadastrado.</p>
       <form method="post" enctype="multipart/form-data">
         <?= csrf_field() ?>
         <input type="hidden" name="op" value="importar">
-        <label>Arquivo CSV</label>
+        <label>Arquivo da planilha</label>
         <input type="file" name="arquivo" accept=".xlsx,.xlsm,.xls,.ods,.csv,.tsv,.txt" required>
         <div class="row">
           <div><label>Origem do opt-in *</label><input type="text" name="optin_origem" placeholder="Ex.: cadastro no site em 2026" required></div>
-          <div><label>Adicionar tag a todos (opcional)</label><input type="text" name="tag" placeholder="Ex.: lista-novembro"></div>
+          <div><label>Tag para estes contatos *</label><input type="text" name="tag" placeholder="Ex.: radar-seduc-2026" list="tags-existentes" required maxlength="60">
+            <datalist id="tags-existentes"><?php foreach (all_tags() as $t): ?><option value="<?= e($t) ?>"><?php endforeach; ?></datalist>
+            <div class="help">Obrigatória: todos os contatos do arquivo recebem essa tag. Depois, na campanha, escolha "Somente tag" para enviar só para eles.</div></div>
         </div>
         <label class="check" style="margin-top:16px"><input type="checkbox" name="confirmo" value="1" required>
           <span>Confirmo que <strong>todos</strong> os contatos deste arquivo autorizaram receber mensagens da minha empresa pelo WhatsApp. Listas compradas ou sem autorização violam as políticas da Meta e a LGPD, e podem levar ao bloqueio do número.</span></label>
